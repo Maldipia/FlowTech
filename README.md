@@ -35,14 +35,17 @@ clips/ ─► ingest (ffprobe) ─► transcribe (faster-whisper, local)
 
 ## Setup (macOS)
 
-1. `brew install python@3.12 git ffmpeg-full` (plain `ffmpeg` lacks libass/freetype for
+Uses [uv](https://docs.astral.sh/uv/) for Python: on some macOS Tahoe setups `python -m venv`'s pip
+bootstrap fails (`platform.mac_ver()` returns an empty string, which breaks pip's truststore).
+
+1. `brew install uv git ffmpeg-full` (plain `ffmpeg` lacks libass/freetype for
    captions; tygflow finds keg-only `ffmpeg-full` by itself). Optional: `brew install --cask font-inter`.
 2. Only for `--engine resolve`: DaVinci Resolve **Studio**, with Preferences → System → General →
    *External scripting using* → **Local**.
 3. ```
    git clone https://github.com/Maldipia/FlowTech.git ~/tyg-flow && cd ~/tyg-flow
-   python3.12 -m venv .venv && source .venv/bin/activate
-   pip install -r requirements-dev.txt
+   uv venv --python 3.12 && source .venv/bin/activate
+   uv pip install -r requirements-dev.txt
    ```
 4. Secrets/IDs as env vars (see `.env.example`), service-account JSON outside the repo.
 5. `python -m tygflow doctor` must print `"ok": true`
