@@ -1,0 +1,212 @@
+"""Build the JSON edit plan. This is all of /flow's thinking; resolve_bridge
+only executes it. `--dry-run` stops here, so the logic is testable anywhere."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from . import captions, cutlist, grade, hooks, ingest, media, transcribe
+from .config import Brand, PlatformRules, RunOptions, project_root
+from .errors import FlowError, PrereqError, step
+
+PLAN_VERSION = 1
+NINE_SIXTEEN_PLATFORMS = ("instagram_reels", "facebook_reels", "tiktok", "youtube_shorts")
+
+
+@dataclass
+class Analyzers:
+    """Swappable for tests. Defaults call ffmpeg / faster-whisper."""
+    silences: Callable[[Path, float, float], list[tuple[float, float]]] = media.silences
+    energy: Callable[[Path], list[float]] = media.audio_energy
+    transcribe: Callable[[Path, Path | None], dict] = transcribe.transcribe
+    rgb: Callable[[Path, float], tuple[float, float, float]] = media.mean_rgb
+    probe: Callable[[Path], list[ingest.Clip]] = ingest.scan
+
+
+def new_run_id(brand_id: str, runs_root: Path, today: dt.date | None = None) -> str:
+    d = (today or dt.date.today()).strftime("%Y%m%d")
+    base = runs_root / brand_id
+    n = 1
+    while (base / f"Flow_{brand_id}_{d}_{n}").exists():
+        n += 1
+    return f"Flow_{brand_id}_{d}_{n}"
+
+
+def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: Analyzers | None = None,
+          dry_run: bool = True, run_id: str | None = None) -> dict[str, Any]:
+    an = analyzers or Analyzers()
+    runs_root = opts.out_dir or (project_root() / "runs")
+    run_id = run_id or new_run_id(brand.id, runs_root)
+    out_dir = runs_root / brand.id / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    warnings: list[str] = []
+    style = rules.styles[opts.style]
+    cut = rules.cut
+    width, height = rules.frame(opts.format)
+    fps = opts.fps or rules.default_fps
+
+    with step("ingest"):
+        clips = an.probe(opts.clips_dir)
+    clip_dicts = [c.to_dict() for c in clips]
+    durations = {c.id: c.duration for c in clips}
+
+    # -- transcripts
+    transcripts: dict[str, dict] = {}
+    need_words = opts.captions or opts.auto_hook or style["cut_retakes"] or style["cut_fillers"]
+    if need_words:
+        for c in clips:
+            try:
+                with step("transcribe"):
+                    transcripts[c.id] = an.transcribe(Path(c.path), out_dir / "transcripts")
+            except PrereqError as exc:
+                if not dry_run:
+                    raise
+                warnings.append(f"no transcript for {c.id} ({exc.message}); hooks use audio energy only")
+                transcripts[c.id] = transcribe.empty()
+    have_words = any(transcribe.words(t) for t in transcripts.values())
+    if opts.captions and not have_words:
+        warnings.append("captions requested but no words were transcribed — captions skipped")
+
+    # -- audio analysis
+    energy: dict[str, list[float]] = {}
+    keeps: dict[str, list[tuple[float, float]]] = {}
+    for c in clips:
+        p = Path(c.path)
+        with step("hooks"):
+            energy[c.id] = an.energy(p) if c.has_audio else []
+        with step("cutlist"):
+            sil = an.silences(p, cut["silence_db"], cut["min_silence"]) \
+                if (opts.cut_silence and style["cut_silence"] and c.has_audio) else []
+            t = transcripts.get(c.id) or transcribe.empty()
+            fill = cutlist.filler_ranges(t, brand.filler_words) if style["cut_fillers"] else []
+            ret = cutlist.retake_ranges(t) if style["cut_retakes"] else []
+            keeps[c.id] = cutlist.keep_ranges(c.duration, silences=sil, fillers=fill, retakes=ret,
+                                              pad=cut["pad"], min_segment=cut["min_segment"])
+
+    # -- hook
+    ranked: list[hooks.Hook] = []
+    hook_tuple = None
+    if opts.auto_hook and style["hook_first"]:
+        with step("hooks"):
+            ranked = hooks.rank(clip_dicts, transcripts, energy, keywords=brand.hook_keywords,
+                                fillers=brand.filler_words, hook_seconds=cut["hook_seconds"],
+                                allowed=keeps)
+        if ranked:
+            h = ranked[0]
+            hook_tuple = (h.clip_id, h.start, h.end)
+
+    # -- cut list
+    end_card_s = float(brand["end_card"].get("seconds", 2.5)) if opts.end_card else 0.0
+    with step("cutlist"):
+        segments, w = cutlist.build_edit([c.id for c in clips], keeps, target=float(opts.length),
+                                         end_card=end_card_s, hook=hook_tuple,
+                                         max_segment=style.get("max_segment_seconds"),
+                                         min_segment=cut["min_segment"])
+        warnings += w
+        problems = cutlist.check(segments, durations)
+        if problems:
+            raise FlowError("cutlist", "; ".join(problems))
+    body_len = sum(s.length for s in segments)
+    total = body_len + end_card_s
+
+    # -- grade
+    grade_plan: dict[str, Any] = {"mode": opts.grade}
+    with step("grade"):
+        if opts.grade == "brand":
+            grade_plan["lut"] = str(brand.lut_path)
+        elif opts.grade == "natural":
+            grade_plan["cdl"] = {c.id: grade.natural_cdl(grade.sample_rgb(Path(c.path), c.duration, an.rgb))
+                                 for c in clips}
+
+    # -- captions
+    cap_plan: dict[str, Any] = {"enabled": bool(opts.captions and have_words)}
+    if cap_plan["enabled"]:
+        with step("captions"):
+            targets = [p for p in NINE_SIXTEEN_PLATFORMS if (brand["platforms"] or {}).get(p)] \
+                if opts.format == "9:16" else []
+            margins = captions.safe_margins(rules.platforms, targets)
+            layout = captions.caption_layout(brand.caption_style, width, height, margins)
+            for p in targets:
+                bad = captions.violates_safe_zone(layout, width, height, rules.platforms[p]["safe_zone"])
+                if bad:
+                    raise FlowError("captions", f"caption box hits the {p} safe zone ({', '.join(bad)})",
+                                    hint="lower caption_style.size or change position")
+            cues = captions.build_cues(captions.map_words(segments, transcripts),
+                                       max_chars=max(12, (layout["box_right"] - layout["box_left"])
+                                                     // int(brand.caption_style["size"] * 0.55)))
+            srt, ass = captions.write(cues, out_dir, brand.caption_style, width, height, layout)
+            cap_plan.update(srt=str(srt), ass=str(ass), cues=len(cues), layout=layout,
+                            safe_zone_platforms=targets)
+
+    # -- record end card slot
+    timeline = [s.to_dict() for s in segments]
+    if opts.end_card:
+        timeline.append({"clip_id": "endcard", "role": "endcard", "src_in": 0.0, "src_out": end_card_s,
+                         "rec_in": round(body_len, 3), "rec_out": round(total, 3), "length": end_card_s})
+
+    tol = rules.cut["length_tolerance"]
+    within = abs(total - opts.length) <= opts.length * tol + 1e-6
+    if not within:
+        warnings.append(f"edit is {total:.1f}s vs {opts.length}s target (outside ±{int(tol * 100)}%)")
+
+    plan = {
+        "version": PLAN_VERSION,
+        "run_id": run_id,
+        "created": dt.datetime.now().isoformat(timespec="seconds"),
+        "dry_run": dry_run,
+        "brand": {"id": brand.id, "name": brand.name, "voice": brand["voice"], "hook": brand["hook"],
+                  "cta": brand.cta, "accent": brand["accent"]},
+        "options": {"style": opts.style, "grade": opts.grade, "format": opts.format, "length": opts.length,
+                    "captions": opts.captions, "end_card": opts.end_card, "auto_hook": opts.auto_hook,
+                    "cut_silence": opts.cut_silence, "after_render": opts.after_render},
+        "frame": {"width": width, "height": height, "fps": fps},
+        "out_dir": str(out_dir),
+        "clips": clip_dicts,
+        "hook": ranked[0].to_dict() if ranked else None,
+        "hook_candidates": [h.to_dict() for h in ranked],
+        "keep_ranges": {k: [list(r) for r in v] for k, v in keeps.items()},
+        "timeline": timeline,
+        "grade": grade_plan,
+        "captions": cap_plan,
+        "end_card": {"enabled": opts.end_card, "seconds": end_card_s, "cta": brand.cta,
+                     "template": str(brand.end_card_template) if brand.end_card_template
+                     and brand.end_card_template.exists() else None},
+        "length": {"target": opts.length, "actual": round(total, 3), "within_tolerance": within},
+        "render": {"name": run_id, "format": "mp4", "codec": "H264",
+                   "path": str(out_dir / f"{run_id}.mp4"),
+                   "final": str(out_dir / f"{run_id}_final.mp4")},
+        "transcript_text": {cid: " ".join(s["text"] for s in t.get("segments", []))
+                            for cid, t in transcripts.items()},
+        "warnings": warnings,
+    }
+    (out_dir / "plan.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
+    return plan
+
+
+def validate_plan(plan: dict[str, Any]) -> list[str]:
+    """Structural check used by tests and before touching Resolve."""
+    problems = []
+    for k in ("run_id", "brand", "frame", "clips", "timeline", "grade", "captions", "length", "render"):
+        if k not in plan:
+            problems.append(f"missing {k}")
+    if problems:
+        return problems
+    clip_ids = {c["id"] for c in plan["clips"]}
+    rec = 0.0
+    for seg in plan["timeline"]:
+        if seg["role"] != "endcard" and seg["clip_id"] not in clip_ids:
+            problems.append(f"segment refers to unknown clip {seg['clip_id']}")
+        if abs(seg["rec_in"] - rec) > 0.01:
+            problems.append(f"timeline gap/overlap at {rec:.3f}s")
+        rec = seg["rec_out"]
+    if plan["timeline"] and plan["timeline"][0]["role"] not in ("hook", "body"):
+        problems.append("timeline must start with footage")
+    if plan["options"]["end_card"] and plan["timeline"][-1]["role"] != "endcard":
+        problems.append("end card must be last")
+    if plan["grade"]["mode"] == "brand" and not plan["grade"].get("lut"):
+        problems.append("brand grade without a LUT")
+    return problems

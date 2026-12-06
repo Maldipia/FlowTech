@@ -1,0 +1,89 @@
+# Platform rules (brief section 6, verified Dec 2026 — re-check before shipping).
+# Safe zones are pixels on the platform frame where app UI covers the video.
+# Captions, price card and logo must stay out of them. Values are conservative
+# estimates; tighten them after checking real app screenshots.
+
+formats:
+  "9:16": {width: 1080, height: 1920}
+  "4:5":  {width: 1080, height: 1350}
+  "1:1":  {width: 1080, height: 1080}
+  "16:9": {width: 1920, height: 1080}
+
+default_fps: 30
+allowed_lengths: [15, 30, 45, 60]
+
+platforms:
+  instagram_reels:
+    label: Instagram Reels
+    format: "9:16"
+    caption_max_chars: 2200
+    hashtags: {min: 0, max: 5}        # IG hard limit since Dec 2025 (caption + comments combined)
+    cut: Hook in first second, clean loop
+    safe_zone: {top: 220, bottom: 420, left: 60, right: 140}
+  facebook_reels:
+    label: Facebook Reels
+    format: "9:16"
+    caption_max_chars: 2200
+    hashtags: {min: 3, max: 5}
+    cut: Slightly slower, clear product shots
+    link_in_first_comment: true
+    safe_zone: {top: 200, bottom: 400, left: 60, right: 140}
+  tiktok:
+    label: TikTok
+    format: "9:16"
+    caption_max_chars: 4000
+    hashtags: {min: 3, max: 5}
+    cut: Fastest cut, on-screen text
+    safe_zone: {top: 160, bottom: 480, left: 60, right: 160}
+  youtube_shorts:
+    label: YouTube Shorts
+    format: "9:16"
+    title_max_chars: 100
+    caption_max_chars: 5000
+    hashtags: {min: 2, max: 3}
+    cut: Clear title card, no cut-off ending
+    safe_zone: {top: 140, bottom: 400, left: 60, right: 160}
+  threads:
+    label: Threads
+    format: "9:16"
+    caption_max_chars: 500
+    hashtags: {min: 0, max: 1}        # Threads allows one topic tag
+    must_end_with_question: true
+    safe_zone: {top: 0, bottom: 0, left: 0, right: 0}
+  facebook_feed:
+    label: Facebook feed
+    format: "4:5"
+    caption_max_chars: 63206
+    hashtags: {min: 3, max: 5}
+    safe_zone: {top: 0, bottom: 0, left: 0, right: 0}
+
+edit_styles:
+  hook_first:
+    label: Hook-first reel
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 4.0
+  product_showcase:
+    label: Product showcase
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 2.5
+  talking_head:
+    label: Talking-head clean-up
+    hook_first: false
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: null
+
+cut:
+  silence_db: -35          # silencedetect noise floor
+  min_silence: 0.45        # seconds of quiet before we cut it
+  pad: 0.12                # keep this much air around speech
+  min_segment: 0.5         # drop keep-ranges shorter than this
+  hook_seconds: 3.0
+  length_tolerance: 0.10   # total within ±10% of target

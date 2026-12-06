@@ -1,0 +1,4 @@
+PyYAML>=6.0
+faster-whisper>=1.0
+google-auth>=2.30
+requests>=2.31

@@ -1,0 +1,13 @@
+[project]
+name = "tygflow"
+version = "0.1.0"
+description = "TYG Flow: brand-aware auto-editor for DaVinci Resolve Studio"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0", "google-auth>=2.30", "requests>=2.31"]
+
+[project.optional-dependencies]
+whisper = ["faster-whisper>=1.0"]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

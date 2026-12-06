@@ -1,0 +1,66 @@
+# AST3R (aster) — Flow brand config. Secrets never go here.
+# sheet_id can also come from env FLOW_SHEET_ID_ASTER.
+# end_card.cta: [ASK PIA] — runs with an end card fail until this is set.
+# grade.preset name is a placeholder until Pia confirms (preset_confirmed: false).
+id: aster
+name: AST3R
+what: Fashion
+voice: English/Taglish · Gen Z
+hook: Style + affordability
+default_slot: Fri · Promo
+accent: '#C9A0FF'
+grade:
+  preset: Soft film
+  preset_confirmed: false
+  lut: grade.cube
+end_card:
+  cta: null
+  template: null
+  seconds: 2.5
+  background: '#C9A0FF'
+  text_color: '#111111'
+logo: logo.png
+caption_style:
+  font: Inter
+  size: 64
+  color: '#FFFFFF'
+  outline_color: '#000000'
+  outline: 4
+  bold: true
+  position: lower_third
+music_dir: music
+sheet_id: null
+metricool_brand_id: null
+platforms:
+  instagram_reels: true
+  facebook_reels: true
+  tiktok: true
+  youtube_shorts: true
+  threads: true
+  facebook_feed: true
+hook_keywords:
+- outfit
+- fit
+- style
+- ootd
+- price
+- presyo
+- affordable
+- mura
+- new
+- drop
+- size
+- sizes
+- sale
+filler_words:
+- um
+- uh
+- uhm
+- umm
+- ah
+- ahh
+- eh
+- erm
+- hmm
+- ano
+- ay

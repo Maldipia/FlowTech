@@ -1,0 +1,234 @@
+"""Load and validate brand + platform config.
+
+Each brand is isolated in brands/<id>/: its own brand.yaml, LUT, logo, music,
+Sheet. Nothing here ever reads another brand's folder for a run.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .errors import ConfigError
+
+BRAND_IDS = ("mhc", "tgb", "sb", "yani", "luntian", "aster")
+GRADE_MODES = ("leave", "natural", "brand")
+CAPTION_POSITIONS = ("lower_third", "center", "upper_third")
+_HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+def project_root() -> Path:
+    env = os.environ.get("FLOW_ROOT")
+    return Path(env).resolve() if env else Path(__file__).resolve().parent.parent
+
+
+# ---------------------------------------------------------------- platforms
+
+@dataclass(frozen=True)
+class PlatformRules:
+    raw: dict[str, Any]
+
+    @property
+    def formats(self) -> dict[str, dict[str, int]]:
+        return self.raw["formats"]
+
+    @property
+    def platforms(self) -> dict[str, dict[str, Any]]:
+        return self.raw["platforms"]
+
+    @property
+    def styles(self) -> dict[str, dict[str, Any]]:
+        return self.raw["edit_styles"]
+
+    @property
+    def cut(self) -> dict[str, Any]:
+        return self.raw["cut"]
+
+    @property
+    def default_fps(self) -> int:
+        return int(self.raw.get("default_fps", 30))
+
+    @property
+    def allowed_lengths(self) -> list[int]:
+        return list(self.raw["allowed_lengths"])
+
+    def frame(self, fmt: str) -> tuple[int, int]:
+        if fmt not in self.formats:
+            raise ConfigError(f"unknown format {fmt!r}", hint=f"use one of {list(self.formats)}")
+        f = self.formats[fmt]
+        return int(f["width"]), int(f["height"])
+
+
+def load_platforms(root: Path | None = None) -> PlatformRules:
+    path = (root or project_root()) / "platforms.yaml"
+    if not path.exists():
+        raise ConfigError(f"missing {path}")
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for key in ("formats", "platforms", "edit_styles", "cut", "allowed_lengths"):
+        if key not in raw:
+            raise ConfigError(f"platforms.yaml is missing '{key}'")
+    for pid, p in raw["platforms"].items():
+        if p.get("format") not in raw["formats"]:
+            raise ConfigError(f"platform {pid} has unknown format {p.get('format')!r}")
+        h = p.get("hashtags") or {}
+        if not (0 <= h.get("min", 0) <= h.get("max", -1)):
+            raise ConfigError(f"platform {pid} hashtag limits are invalid: {h}")
+        sz = p.get("safe_zone") or {}
+        for side in ("top", "bottom", "left", "right"):
+            if not isinstance(sz.get(side), int) or sz[side] < 0:
+                raise ConfigError(f"platform {pid} safe_zone.{side} must be a non-negative int")
+    return PlatformRules(raw)
+
+
+# ------------------------------------------------------------------- brands
+
+@dataclass
+class Brand:
+    id: str
+    dir: Path
+    raw: dict[str, Any] = field(repr=False)
+
+    def __getitem__(self, key: str) -> Any:
+        return self.raw[key]
+
+    @property
+    def name(self) -> str:
+        return self.raw["name"]
+
+    @property
+    def cta(self) -> str | None:
+        return (self.raw.get("end_card") or {}).get("cta")
+
+    @property
+    def caption_style(self) -> dict[str, Any]:
+        return self.raw["caption_style"]
+
+    @property
+    def hook_keywords(self) -> list[str]:
+        return [k.lower() for k in self.raw.get("hook_keywords", [])]
+
+    @property
+    def filler_words(self) -> list[str]:
+        return [k.lower() for k in self.raw.get("filler_words", [])]
+
+    def asset(self, rel: str | None) -> Path | None:
+        return (self.dir / rel) if rel else None
+
+    @property
+    def lut_path(self) -> Path | None:
+        return self.asset((self.raw.get("grade") or {}).get("lut"))
+
+    @property
+    def logo_path(self) -> Path | None:
+        return self.asset(self.raw.get("logo"))
+
+    @property
+    def end_card_template(self) -> Path | None:
+        return self.asset((self.raw.get("end_card") or {}).get("template"))
+
+    @property
+    def sheet_id(self) -> str | None:
+        return os.environ.get(f"FLOW_SHEET_ID_{self.id.upper()}") or self.raw.get("sheet_id")
+
+
+def load_brand(brand_id: str, root: Path | None = None) -> Brand:
+    if brand_id not in BRAND_IDS:
+        raise ConfigError(f"unknown brand {brand_id!r}", hint=f"use one of {', '.join(BRAND_IDS)}")
+    bdir = (root or project_root()) / "brands" / brand_id
+    path = bdir / "brand.yaml"
+    if not path.exists():
+        raise ConfigError(f"missing {path}")
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    validate_brand(brand_id, raw)
+    return Brand(id=brand_id, dir=bdir, raw=raw)
+
+
+def validate_brand(brand_id: str, raw: dict[str, Any]) -> None:
+    required = ("id", "name", "voice", "hook", "accent", "grade", "end_card",
+                "caption_style", "platforms", "hook_keywords")
+    missing = [k for k in required if k not in raw]
+    if missing:
+        raise ConfigError(f"brand {brand_id}: missing keys {missing}")
+    if raw["id"] != brand_id:
+        raise ConfigError(f"brand folder {brand_id} holds config for {raw['id']!r} — brands must stay isolated")
+    if not _HEX.match(str(raw["accent"])):
+        raise ConfigError(f"brand {brand_id}: accent {raw['accent']!r} is not #RRGGBB")
+    cs = raw["caption_style"]
+    for k in ("font", "size", "color", "position"):
+        if k not in cs:
+            raise ConfigError(f"brand {brand_id}: caption_style.{k} is required")
+    if cs["position"] not in CAPTION_POSITIONS:
+        raise ConfigError(f"brand {brand_id}: caption_style.position must be one of {CAPTION_POSITIONS}")
+    for k in ("color", "outline_color"):
+        if k in cs and not _HEX.match(str(cs[k])):
+            raise ConfigError(f"brand {brand_id}: caption_style.{k} is not #RRGGBB")
+    if not isinstance(raw["hook_keywords"], list) or not raw["hook_keywords"]:
+        raise ConfigError(f"brand {brand_id}: hook_keywords must be a non-empty list")
+    secretish = re.compile(r"(token|secret|password|api[_-]?key|private[_-]?key)", re.I)
+    for key in _walk_keys(raw):
+        if secretish.search(key):
+            raise ConfigError(f"brand {brand_id}: key {key!r} looks like a secret — secrets live in env vars, never in brand.yaml")
+
+
+def _walk_keys(d: Any) -> list[str]:
+    out: list[str] = []
+    if isinstance(d, dict):
+        for k, v in d.items():
+            out.append(str(k))
+            out.extend(_walk_keys(v))
+    return out
+
+
+# -------------------------------------------------------------- run options
+
+@dataclass
+class RunOptions:
+    brand: str
+    clips_dir: Path
+    style: str = "hook_first"
+    grade: str = "natural"
+    format: str = "9:16"
+    length: int = 30
+    captions: bool = True
+    end_card: bool = True
+    auto_hook: bool = True
+    cut_silence: bool = True
+    after_render: str = "export"
+    out_dir: Path | None = None
+    fps: int | None = None
+    engine: str = "ffmpeg"          # ffmpeg (free, default) | resolve (needs Studio)
+
+
+def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
+    if opts.style not in rules.styles:
+        raise ConfigError(f"unknown edit style {opts.style!r}", hint=f"use one of {list(rules.styles)}")
+    if opts.grade not in GRADE_MODES:
+        raise ConfigError(f"unknown grade {opts.grade!r}", hint=f"use one of {GRADE_MODES}")
+    rules.frame(opts.format)
+    if opts.length not in rules.allowed_lengths:
+        raise ConfigError(f"length {opts.length}s not allowed", hint=f"use one of {rules.allowed_lengths}")
+    if opts.engine not in ("ffmpeg", "resolve"):
+        raise ConfigError(f"engine must be ffmpeg or resolve, got {opts.engine!r}")
+    if opts.after_render not in ("export", "metricool"):
+        raise ConfigError(f"after_render must be export or metricool, got {opts.after_render!r}")
+    if opts.after_render == "metricool":
+        raise ConfigError("Metricool queue is Phase 2", hint="use --after-render export for now")
+    if opts.grade == "brand":
+        lut = brand.lut_path
+        if not lut or not lut.exists():
+            raise ConfigError(
+                f"brand look needs {lut} but the LUT file is missing",
+                hint="drop the brand .cube there, or run with --grade natural",
+            )
+    if opts.end_card and not brand.cta and not brand.end_card_template:
+        raise ConfigError(
+            f"{brand.name} has no end-card CTA yet [ASK PIA]",
+            hint=f"set end_card.cta in brands/{brand.id}/brand.yaml, or run with --no-end-card",
+        )
+    if not opts.clips_dir.is_dir():
+        raise ConfigError(f"clip folder {opts.clips_dir} does not exist")
