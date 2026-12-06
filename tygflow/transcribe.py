@@ -71,7 +71,11 @@ def _whisper(clip_path: Path) -> Transcript:
                               device=os.environ.get("FLOW_WHISPER_DEVICE", "auto"),
                               compute_type=os.environ.get("FLOW_WHISPER_COMPUTE", "int8"))
     lang = os.environ.get("FLOW_WHISPER_LANG") or None   # None = auto-detect (Taglish friendly)
-    segments, info = _MODEL.transcribe(str(clip_path), word_timestamps=True, vad_filter=True, language=lang)
+    # Decode with our own ffmpeg instead of faster-whisper's PyAV path: newer
+    # PyAV (15+) dropped open(metadata_errors=...), which faster-whisper 1.2.x
+    # still passes, so its built-in decoder crashes.
+    audio = decode_audio(clip_path)
+    segments, info = _MODEL.transcribe(audio, word_timestamps=True, vad_filter=True, language=lang)
     out_segments = []
     for s in segments:
         out_segments.append({
@@ -80,6 +84,15 @@ def _whisper(clip_path: Path) -> Transcript:
                       for w in (s.words or [])],
         })
     return {"language": info.language, "segments": out_segments}
+
+
+def decode_audio(clip_path: Path, rate: int = 16000):
+    """Mono float32 waveform at 16 kHz (what Whisper expects), via ffmpeg."""
+    import numpy as np  # ships with faster-whisper / ctranslate2
+    from . import media
+    proc = media.run(["ffmpeg", "-hide_banner", "-nostats", "-v", "error", "-i", str(clip_path), "-vn",
+                      "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"], "transcribe")
+    return np.frombuffer(proc.stdout, dtype=np.float32).copy()
 
 
 def words(t: Transcript) -> list[dict[str, Any]]:

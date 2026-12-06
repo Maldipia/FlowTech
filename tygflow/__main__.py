@@ -84,6 +84,12 @@ def _brands(a) -> int:
     return 0
 
 
+def _ui(a) -> int:
+    from .ui.server import serve
+    serve(port=a.port, open_browser=not a.no_browser)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tygflow")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -116,6 +122,10 @@ def main(argv: list[str] | None = None) -> int:
     c.set_defaults(fn=_check_post)
     b = sub.add_parser("brands", help="show brand config status")
     b.set_defaults(fn=_brands)
+    u = sub.add_parser("ui", help="open the dashboard in your browser")
+    u.add_argument("--port", type=int, default=8765)
+    u.add_argument("--no-browser", action="store_true")
+    u.set_defaults(fn=_ui)
     a = p.parse_args(argv)
     return a.fn(a)
 

@@ -53,6 +53,12 @@ bootstrap fails (`platform.mac_ver()` returns an empty string, which breaks pip'
 
 ## Use
 
+**Dashboard:** double-click `Flow.command` in Finder (or run `python -m tygflow ui`). It opens
+http://127.0.0.1:8765 in your browser: pick the brand and options, choose the clip folder,
+click **Edit the video**, watch progress, play the result and see run history.
+
+**Terminal:**
+
 In Claude Code, from this folder: `/flow sb ~/Movies/sb-drop`
 
 Or directly:

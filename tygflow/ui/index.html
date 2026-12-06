@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TYG Flow</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--bg:#0F1115;--panel:#16181D;--panel2:#14161B;--chip:#1A1D23;--line:#2A2E36;--ink:#E8E9EC;--mute:#9BA1AB;--soft:#C9CCD2;--accent:#FF8A3D}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif}
+a{color:var(--mute)}a:hover{color:var(--ink)}
+button,input{font-family:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:32px 24px;display:flex;flex-direction:column;gap:24px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}
+.brandmark{display:flex;align-items:center;gap:12px}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--accent);display:flex;align-items:center;justify-content:center}
+h1{margin:0;font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;letter-spacing:-.01em}
+.sub{font-size:13px;color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:13px;padding:8px 12px;border-radius:999px;background:var(--chip);border:1px solid var(--line);display:flex;align-items:center;gap:8px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:50%}
+.bar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.bar code{font-family:'Space Grotesk',monospace;font-size:17px;color:var(--accent)}
+.bar .say{font-size:17px}
+.folder{display:flex;flex:1 1 420px;gap:8px;align-items:center;min-width:0}
+.folder input{flex:1;min-width:0;min-height:44px;background:#1F2229;border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:0 12px;font-size:14px}
+.folder input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.info{font-size:13px;color:var(--mute);padding:8px 12px;background:#1F2229;border-radius:8px;white-space:nowrap}
+.cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.left{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:22px}
+section{display:flex;flex-direction:column;gap:10px}
+h2{margin:0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.box{gap:14px;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:18px}
+.box>.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.box h2{color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.grid2t{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{min-height:44px;padding:10px 14px;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;text-align:left;background:var(--chip);color:var(--ink);border:1px solid var(--line)}
+.opt[aria-pressed="true"]{background:var(--accent);color:#0F1115;border-color:var(--accent)}
+.opt:disabled{cursor:not-allowed;opacity:.45}
+.opt .t{display:block;font-weight:600;font-size:15px}.opt .d{display:block;font-size:12px;opacity:.8;margin-top:2px}
+.tog{min-height:44px;padding:12px 14px;border-radius:12px;cursor:pointer;text-align:left;background:#16181D;color:var(--mute);border:1px dashed var(--line)}
+.tog[aria-pressed="true"]{background:#1F2229;color:var(--ink);border:1px solid var(--accent)}
+.tog:disabled{cursor:not-allowed;opacity:.5}
+.tog .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tog .l{font-weight:600;font-size:14px}.tog .m{font-size:11px;font-weight:700;letter-spacing:.04em}
+.tog .d{display:block;font-size:12px;line-height:1.4;opacity:.85;margin-top:4px}
+.soon{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.plat{padding:12px 14px;border-radius:12px;background:#16181D;border:1px dashed var(--line);color:var(--mute);font-size:12px;line-height:1.45}
+.plat b{display:block;color:var(--soft);font-size:14px;margin-bottom:6px}
+.note{margin:0;font-size:12px;line-height:1.5;color:var(--mute)}
+aside{flex:1 1 320px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px;position:sticky;top:16px}
+aside .ttl{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+aside h3{margin:0;font-family:'Space Grotesk',sans-serif;font-size:20px}
+.slot{font-size:12px;color:#0F1115;background:var(--accent);padding:4px 8px;border-radius:6px;font-weight:600}
+dl{margin:0;display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px 12px;font-size:14px}
+dt{color:var(--mute)}dd{margin:0}
+.sep{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.cap{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+ol{margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--soft)}
+.go{min-height:52px;border:0;border-radius:12px;background:var(--accent);color:#0F1115;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.ghost{min-height:44px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+.go:disabled,.ghost:disabled{opacity:.5;cursor:not-allowed}
+.small{font-size:12px;color:var(--mute);text-align:center}
+.warn{font-size:13px;line-height:1.5;color:#FFD27A}
+.err{font-size:14px;line-height:1.5;color:#FF9A9A;background:#2A1416;border:1px solid #5A2228;border-radius:10px;padding:12px}
+.steps li.done{color:var(--mute)}
+.steps li.now{color:var(--ink);font-weight:600}
+.result{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.result video{width:270px;max-width:100%;aspect-ratio:9/16;background:#000;border-radius:12px;border:1px solid var(--line)}
+.stats{flex:1 1 280px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpi{background:#1F2229;border-radius:10px;padding:12px}
+.kpi b{display:block;font-family:'Space Grotesk',sans-serif;font-size:24px}
+.kpi span{font-size:12px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mute);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
+.tablewrap{overflow-x:auto}
+.ok{color:#4ADE80}.bad{color:#FF9A9A}.dry{color:var(--mute)}
+.hidden{display:none!important}
+@media (max-width:640px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.grid2t{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}aside{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brandmark">
+    <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F1115" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg></div>
+    <h1>TYG Flow</h1><span class="sub">Edit setup</span>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+
+<div class="bar">
+  <code>/flow</code><span class="say">edit my clips for <strong id="brandSay">…</strong></span>
+  <div class="folder">
+    <label for="clips" class="sub">Clip folder</label>
+    <input id="clips" type="text" spellcheck="false" autocomplete="off">
+    <button class="ghost" id="pick" type="button">Choose…</button>
+  </div>
+  <span class="info" id="folderInfo">…</span>
+</div>
+
+<div class="cols">
+<div class="left">
+
+  <section><h2>1 · Brand</h2><div class="grid3" id="brands"></div></section>
+  <section><h2>2 · Edit style</h2><div class="row" id="styles"></div></section>
+  <section><h2>3 · Color grade</h2><div class="row" id="grades"></div><span class="note" id="gradeNote"></span></section>
+  <div class="grid2">
+    <section><h2>4 · Format</h2><div class="row" id="formats"></div></section>
+    <section><h2>5 · Length</h2><div class="row" id="lengths"></div></section>
+    <section><h2>6 · Captions</h2><div class="row" id="caps"></div></section>
+    <section><h2>7 · After render</h2><div class="row" id="dests"></div></section>
+  </div>
+
+  <section class="box">
+    <div class="head"><h2>8 · Advanced</h2><span class="sub">Tap to turn on or off</span></div>
+    <div class="grid2t" id="advanced"></div>
+    <div class="grid2">
+      <div><span class="sub">Hook versions to test</span><div class="row" id="variants" style="margin-top:8px"></div></div>
+      <div><span class="sub">Start the edit</span><div class="row" id="triggers" style="margin-top:8px"></div></div>
+    </div>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>9 · Platforms</h2><span class="soon">PHASE 2</span></div>
+    <div class="grid3" id="platforms"></div>
+    <p class="note">Captions in this edit already stay clear of the Instagram, Facebook, TikTok and YouTube buttons and caption areas. Per-platform cuts, captions and Metricool times come in Phase 2.</p>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>10 · Templates &amp; host</h2><span class="soon">PHASE 4</span></div>
+    <p class="note">Split-screen explainer, karaoke captions, AI voiceover, brand mascot and real-comment overlay. Copy-a-reel templates copy structure only, never footage, music or words.</p>
+  </section>
+
+  <section class="box hidden" id="resultBox" aria-live="polite">
+    <div class="head"><h2 id="resultTitle">Result</h2><span class="sub" id="resultRun"></span></div>
+    <div id="resultBody"></div>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>Run history</h2><span class="sub">Every run is logged, success or fail</span></div>
+    <div class="tablewrap"><table><thead><tr><th>When</th><th>Brand</th><th>Status</th><th>Length</th><th>Hook</th><th></th></tr></thead><tbody id="hist"></tbody></table></div>
+  </section>
+</div>
+
+<aside>
+  <div class="ttl"><h3 id="presetTitle">…</h3><span class="slot" id="slot"></span></div>
+  <dl>
+    <dt>Voice</dt><dd id="voice"></dd>
+    <dt>Hook</dt><dd id="hook"></dd>
+    <dt>Grade</dt><dd id="gradeLabel"></dd>
+    <dt>Output</dt><dd id="outLabel"></dd>
+    <dt>End card</dt><dd id="cta"></dd>
+  </dl>
+  <div class="sep" id="ecRow"></div>
+  <div class="sep">
+    <span class="cap" id="stepsCap">What happens</span>
+    <ol class="steps" id="steps"></ol>
+  </div>
+  <button class="go" id="go" type="button">Edit the video
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </button>
+  <button class="ghost" id="dry" type="button">Preview the plan only</button>
+  <span class="small" id="goNote">Saved to the runs folder on your Mac. Nothing is posted.</span>
+</aside>
+</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', length: 30, captions: true,
+  end_card: true, auto_hook: true, cut_silence: true, clips: '' };
+let DATA = null, JOB = null, POLL = null;
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'on') e.addEventListener('click', v);
+    else if (k === 'text') e.textContent = v;
+    else if (v === false || v == null) continue;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+const brand = () => DATA.brands.find((b) => b.id === S.brand);
+const fmtSec = (s) => { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function opts(id, list, key) {
+  $(id).replaceChildren(...list.map((o) => el('button', {
+    type: 'button', class: 'opt', 'aria-pressed': String(S[key] === o.id), disabled: o.off || false,
+    title: o.off ? o.why || 'Coming soon' : null,
+    on: () => { S[key] = o.id; render(); } }, o.label)));
+}
+
+function render() {
+  const b = brand();
+  document.documentElement.style.setProperty('--accent', b.accent);
+  $('brandSay').textContent = b.name;
+  $('brands').replaceChildren(...DATA.brands.map((x) => el('button', {
+    type: 'button', class: 'opt', 'aria-pressed': String(x.id === S.brand), style: 'width:100%',
+    on: () => { S.brand = x.id; S.end_card = !!x.cta; if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural'; render(); } },
+    el('span', { class: 't', text: x.name }), el('span', { class: 'd', text: x.what }))));
+  opts('styles', [{ id: 'hook_first', label: 'Hook-first reel' }, { id: 'product_showcase', label: 'Product showcase' }, { id: 'talking_head', label: 'Talking-head clean-up' }], 'style');
+  opts('grades', [{ id: 'leave', label: 'Leave it' }, { id: 'natural', label: 'Natural' },
+    { id: 'brand', label: b.grade + ' (brand look)', off: !b.has_lut, why: 'Add brands/' + b.id + '/grade.cube first' }], 'grade');
+  $('gradeNote').textContent = b.has_lut ? '' : 'Brand look needs a LUT file: drop grade.cube into brands/' + b.id + '/.';
+  opts('formats', [{ id: '9:16', label: '9:16' }, { id: '4:5', label: '4:5' }, { id: '1:1', label: '1:1' }, { id: '16:9', label: '16:9' }], 'format');
+  opts('lengths', DATA.lengths.map((n) => ({ id: n, label: n + 's' })), 'length');
+  opts('caps', [{ id: true, label: 'On · brand style' }, { id: false, label: 'Off' }], 'captions');
+  $('dests').replaceChildren(
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': 'false', disabled: true, title: 'Phase 2' }, 'Queue in Metricool · soon'),
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, 'Export only'));
+
+  const A = [
+    { k: 'auto_hook', l: 'Auto-hook finder', d: 'Opens on the strongest 3 seconds: price, reveal or reaction.' },
+    { k: 'cut_silence', l: 'Silence & retake cut', d: 'Drops dead air, repeated takes and filler words.' },
+    { k: null, l: 'Shot color match', d: 'Included in the Natural grade: evens out clips from different phones.', on: S.grade === 'natural' },
+    { k: null, l: 'Beat sync', d: 'Lines cuts up with the brand music track.', soon: 'SOON' },
+    { k: null, l: 'Price card from Sheet', d: 'Price, sizes or layaway terms on screen.', soon: 'SOON' },
+    { k: null, l: 'Cover frame + title', d: 'Sharpest frame plus title text.', soon: 'SOON' },
+    { k: null, l: 'Phone approval', d: 'Preview link: approve, pick a version or redo.', soon: 'PHASE 3' },
+    { k: null, l: 'Learns from results', d: 'Scores hooks from Metricool views after 48h.', soon: 'PHASE 3' }];
+  $('advanced').replaceChildren(...A.map((a) => {
+    const pressed = a.k ? S[a.k] : !!a.on;
+    return el('button', { type: 'button', class: 'tog', 'aria-pressed': String(pressed), disabled: !a.k,
+      on: a.k ? () => { S[a.k] = !S[a.k]; render(); } : null },
+      el('span', { class: 'top' }, el('span', { class: 'l', text: a.l }), el('span', { class: 'm', text: a.soon || (pressed ? 'ON' : 'OFF') })),
+      el('span', { class: 'd', text: a.d }));
+  }));
+  $('variants').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, '1'),
+    el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '3'),
+    el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '5'));
+  $('triggers').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, 'When I click Edit'),
+    el('button', { type: 'button', class: 'opt', disabled: true, title: 'Later phase' }, 'Watch Drive folder'));
+  const P = [['Instagram Reels', '9:16 · max 5 hashtags'], ['Facebook Reels', '9:16 · 3–5 hashtags'], ['TikTok', '9:16 · 3–5 hashtags'],
+    ['YouTube Shorts', '9:16 · title ≤100 chars'], ['Threads', 'Clip or still · 1 topic tag'], ['Facebook feed', '4:5 · 3–5 hashtags']];
+  $('platforms').replaceChildren(...P.map(([n, d]) => el('div', { class: 'plat' }, el('b', { text: n }), d)));
+
+  $('presetTitle').textContent = b.name + ' preset';
+  $('slot').textContent = b.slot;
+  $('voice').textContent = b.voice;
+  $('hook').textContent = b.hook;
+  $('gradeLabel').textContent = { leave: 'Leave it', natural: 'Natural', brand: b.grade }[S.grade];
+  $('outLabel').textContent = S.format + ' · ' + S.length + 's · captions ' + (S.captions ? 'on' : 'off');
+  $('cta').textContent = b.cta || 'Not set yet [ASK PIA]';
+  $('ecRow').replaceChildren(el('button', { type: 'button', class: 'tog', 'aria-pressed': String(S.end_card), disabled: !b.cta,
+    on: b.cta ? () => { S.end_card = !S.end_card; render(); } : null },
+    el('span', { class: 'top' }, el('span', { class: 'l', text: 'End card' }), el('span', { class: 'm', text: S.end_card ? 'ON' : 'OFF' })),
+    el('span', { class: 'd', text: b.cta ? 'Brand colour + CTA for the last 2.5 seconds.' : 'Add end_card.cta in brands/' + b.id + '/brand.yaml to turn this on.' })));
+
+  if (!JOB) {
+    const st = ['Read the clips'];
+    if (S.auto_hook || S.captions) st.push('Transcribe on this Mac (free, private)');
+    if (S.cut_silence) st.push('Cut dead air, retakes and filler words');
+    if (S.auto_hook && S.style !== 'talking_head') st.push('Open on the strongest hook');
+    st.push((S.grade === 'leave' ? 'Keep the original colour' : S.grade === 'natural' ? 'Even out colour and exposure' : 'Apply the ' + b.grade + ' look') + ', reframe to ' + S.format);
+    if (S.captions) st.push('Burn in captions inside the safe zones');
+    if (S.end_card) st.push('Add the end card');
+    st.push('Render, check the file, log the run');
+    $('stepsCap').textContent = 'What happens';
+    $('steps').replaceChildren(...st.map((t) => el('li', { text: t })));
+  }
+  const busy = !!JOB && JOB.status === 'running';
+  $('go').disabled = busy || !DATA.status.ready; $('dry').disabled = busy;
+  $('goNote').textContent = DATA.status.ready ? 'Saved to the runs folder on your Mac. Nothing is posted.'
+    : 'Setup is not finished: run python -m tygflow doctor in Terminal.';
+}
+
+function chips() {
+  const s = DATA.status;
+  const chip = (ok, text) => el('span', { class: 'chip' }, el('span', { class: 'dot', style: 'background:' + (ok ? '#4ADE80' : '#FF6B6B') }), text);
+  $('chips').replaceChildren(chip(s.ffmpeg, 'Free engine · ' + (s.ffmpeg ? 'ready' : 'missing ffmpeg')),
+    chip(s.whisper, 'Transcription · ' + (s.whisper ? 'ready' : 'missing')),
+    el('span', { class: 'chip' }, 'Metricool · Phase 2'));
+}
+
+function history() {
+  const rows = DATA.history;
+  if (!rows.length) { $('hist').replaceChildren(el('tr', {}, el('td', { colspan: '6', class: 'dry', text: 'No runs yet.' }))); return; }
+  $('hist').replaceChildren(...rows.map((r) => {
+    const cls = r.status === 'success' ? 'ok' : r.status === 'failed' ? 'bad' : 'dry';
+    const label = r.status === 'failed' ? 'failed at ' + (r.step || '?') : r.status;
+    return el('tr', {},
+      el('td', { text: (r.timestamp || '').replace('T', ' ').slice(0, 16) }),
+      el('td', { text: r.brand }),
+      el('td', { class: cls, text: label }),
+      el('td', { text: r.length_actual ? Math.round(+r.length_actual) + 's / ' + r.length_target + 's' : '' }),
+      el('td', { text: r.hook_text || r.error || '' }),
+      el('td', {}, r.output_path ? el('a', { href: '/media?path=' + encodeURIComponent(r.output_path), target: '_blank', text: 'Play' }) : ''));
+  }));
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { code: r.status, data: await r.json() };
+}
+
+let infoTimer = null;
+function folderChanged() {
+  S.clips = $('clips').value.trim();
+  clearTimeout(infoTimer);
+  infoTimer = setTimeout(async () => {
+    $('folderInfo').textContent = 'Checking…';
+    const { data } = await api('/api/folder-info', { path: S.clips });
+    $('folderInfo').textContent = data.ok ? data.count + ' clip' + (data.count === 1 ? '' : 's') + ' · ' + fmtSec(data.seconds) : data.error;
+  }, 400);
+}
+
+async function start(dry) {
+  if (!S.clips) { $('clips').focus(); return; }
+  const { code, data } = await api('/api/run', Object.assign({}, S, { dry_run: dry }));
+  if (code !== 202) { showError({ message: data.error }); return; }
+  JOB = { id: data.id, status: 'running', steps: [], dry_run: dry };
+  $('resultBox').classList.add('hidden');
+  render();
+  POLL = setInterval(poll, 800);
+  poll();
+}
+
+async function poll() {
+  const { data } = await api('/api/job/' + JOB.id);
+  JOB = data;
+  const steps = data.steps || [];
+  $('stepsCap').textContent = data.status === 'running' ? (data.dry_run ? 'Planning…' : 'Editing…') : 'Done';
+  $('steps').replaceChildren(...steps.map((t, i) => el('li', { class: (i === steps.length - 1 && data.status === 'running') ? 'now' : 'done', text: t })));
+  if (data.status !== 'running') {
+    clearInterval(POLL);
+    showResult(data.result, data.dry_run);
+    const st = await api('/api/state'); DATA.history = st.data.history; history();
+    JOB = null; render();
+  }
+}
+
+function showError(e) {
+  $('resultBox').classList.remove('hidden');
+  $('resultTitle').textContent = 'Stopped';
+  $('resultRun').textContent = '';
+  $('resultBody').replaceChildren(el('div', { class: 'err' },
+    el('div', {}, el('strong', { text: e.step ? 'Step: ' + e.step + '. ' : '' }), e.message || 'Something went wrong.'),
+    e.hint ? el('div', { style: 'margin-top:6px', text: 'Fix: ' + e.hint }) : null));
+}
+
+function showResult(r, dry) {
+  if (!r || r.status === 'failed') { showError((r && r.error) || {}); $('resultRun').textContent = r && r.run_id || ''; return; }
+  $('resultBox').classList.remove('hidden');
+  $('resultTitle').textContent = dry ? 'Plan ready' : 'Your reel is ready';
+  $('resultRun').textContent = r.run_id;
+  const hook = r.hook ? '“' + r.hook.text + '”' : 'No hook (style or toggle off)';
+  const kpis = el('div', { class: 'kpis' },
+    el('div', { class: 'kpi' }, el('b', { text: Math.round(r.length.actual) + 's' }), el('span', { text: 'of ' + r.length.target + 's target' })),
+    el('div', { class: 'kpi' }, el('b', { text: String(r.cuts ?? '–') }), el('span', { text: 'cuts from ' + (r.clips ?? '?') + ' clips' })),
+    el('div', { class: 'kpi' }, el('b', { text: String(r.captions ?? 0) }), el('span', { text: 'caption lines' })));
+  const stats = el('div', { class: 'stats' },
+    el('div', {}, el('span', { class: 'cap', text: 'Opens on' }), el('p', { style: 'margin:6px 0 0;font-size:16px', text: hook })),
+    kpis,
+    ...(r.warnings || []).map((w) => el('div', { class: 'warn', text: '⚠ ' + w })),
+    !dry && r.verify ? el('div', { class: 'note', text: 'Checked: ' + r.verify.width + '×' + r.verify.height + ', ' + r.verify.fps + ' fps, ' + r.verify.duration + 's.' }) : null,
+    !dry ? el('div', { class: 'note', text: r.sheet ? 'Logged to the brand Sheet.' : 'Logged locally (' + (r.sheet_error || 'no Sheet') + ').' }) : null,
+    dry ? el('div', { class: 'note', text: 'Looks right? Click Edit the video to render it.' }) : null,
+    !dry && r.output ? el('div', { class: 'row' },
+      el('button', { type: 'button', class: 'ghost', on: () => api('/api/reveal', { path: r.output }) }, 'Show in Finder'),
+      el('a', { class: 'ghost', style: 'display:flex;align-items:center;padding:0 14px;text-decoration:none', href: '/media?path=' + encodeURIComponent(r.output), download: '' }, 'Download')) : null);
+  const kids = [];
+  if (!dry && r.output) kids.push(el('video', { src: '/media?path=' + encodeURIComponent(r.output), controls: true, playsinline: true }));
+  kids.push(stats);
+  $('resultBody').replaceChildren(el('div', { class: 'result' }, ...kids));
+  $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function boot() {
+  const { data } = await api('/api/state');
+  DATA = data;
+  const sb = brand(); S.end_card = !!sb.cta;
+  $('clips').value = data.default_clips; S.clips = data.default_clips;
+  $('clips').addEventListener('input', folderChanged);
+  $('pick').addEventListener('click', async () => {
+    const { code, data: d } = await api('/api/choose-folder', {});
+    if (code === 200 && d.path) { $('clips').value = d.path; folderChanged(); }
+    else if (code !== 200) $('folderInfo').textContent = d.error;
+  });
+  $('go').addEventListener('click', () => start(false));
+  $('dry').addEventListener('click', () => start(true));
+  chips(); history(); render(); folderChanged();
+}
+boot();
+</script>
+</body>
+</html>

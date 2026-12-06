@@ -84,3 +84,41 @@ def test_log_always_writes_locally_and_never_raises(tmp_path, monkeypatch):
     assert "403" in res["sheet_error"]
     rows = list(csv.reader(open(tmp_path / "flow_log.csv")))
     assert rows[0] == sheets_log.COLUMNS and len(rows) == 4
+
+
+def test_whisper_audio_decoded_by_ffmpeg_not_pyav(sb_samples):
+    """faster-whisper 1.2.x + PyAV 15+ crashes in its own decoder; we hand it a
+    16 kHz float32 waveform decoded by ffmpeg instead."""
+    np = pytest.importorskip("numpy")
+    from tygflow import transcribe
+    clip = sorted(sb_samples.glob("*.mp4"))[0]
+    a = transcribe.decode_audio(clip)
+    assert a.dtype == np.float32 and a.ndim == 1
+    dur = float(media.ffprobe(clip)["format"]["duration"])
+    assert abs(len(a) / 16000 - dur) < 0.2
+    assert 0 < float(abs(a).max()) <= 1.0
+
+
+def test_whisper_gets_waveform(sb_samples, monkeypatch):
+    np = pytest.importorskip("numpy")
+    fw = pytest.importorskip("faster_whisper")
+    from types import SimpleNamespace
+    from tygflow import transcribe
+    seen = {}
+
+    class FakeModel:
+        def __init__(self, *a, **k):
+            pass
+
+        def transcribe(self, audio, **kw):
+            seen["type"] = type(audio)
+            w = SimpleNamespace(start=0.1, end=0.4, word=" legit")
+            seg = SimpleNamespace(start=0.1, end=0.4, text=" legit", words=[w])
+            return iter([seg]), SimpleNamespace(language="en")
+
+    monkeypatch.setattr(fw, "WhisperModel", FakeModel)
+    monkeypatch.setattr(transcribe, "_MODEL", None)
+    clip = sorted(sb_samples.glob("*.mp4"))[0]
+    out = transcribe._whisper(clip)
+    assert seen["type"] is np.ndarray
+    assert out["segments"][0]["words"][0]["word"] == "legit"

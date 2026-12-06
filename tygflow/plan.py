@@ -37,8 +37,10 @@ def new_run_id(brand_id: str, runs_root: Path, today: dt.date | None = None) -> 
 
 
 def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: Analyzers | None = None,
-          dry_run: bool = True, run_id: str | None = None) -> dict[str, Any]:
+          dry_run: bool = True, run_id: str | None = None,
+          progress: Callable[[str], None] | None = None) -> dict[str, Any]:
     an = analyzers or Analyzers()
+    say = progress or (lambda msg: None)
     runs_root = opts.out_dir or (project_root() / "runs")
     run_id = run_id or new_run_id(brand.id, runs_root)
     out_dir = runs_root / brand.id / run_id
@@ -49,6 +51,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     width, height = rules.frame(opts.format)
     fps = opts.fps or rules.default_fps
 
+    say("Reading clips")
     with step("ingest"):
         clips = an.probe(opts.clips_dir)
     clip_dicts = [c.to_dict() for c in clips]
@@ -58,7 +61,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     transcripts: dict[str, dict] = {}
     need_words = opts.captions or opts.auto_hook or style["cut_retakes"] or style["cut_fillers"]
     if need_words:
-        for c in clips:
+        for i, c in enumerate(clips, 1):
+            say(f"Transcribing clip {i} of {len(clips)}")
             try:
                 with step("transcribe"):
                     transcripts[c.id] = an.transcribe(Path(c.path), out_dir / "transcripts")
@@ -72,6 +76,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         warnings.append("captions requested but no words were transcribed — captions skipped")
 
     # -- audio analysis
+    say("Finding dead air, fillers and retakes")
     energy: dict[str, list[float]] = {}
     keeps: dict[str, list[tuple[float, float]]] = {}
     for c in clips:
@@ -88,6 +93,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                                               pad=cut["pad"], min_segment=cut["min_segment"])
 
     # -- hook
+    say("Ranking hook moments")
     ranked: list[hooks.Hook] = []
     hook_tuple = None
     if opts.auto_hook and style["hook_first"]:
@@ -114,6 +120,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     total = body_len + end_card_s
 
     # -- grade
+    say("Planning the colour grade")
     grade_plan: dict[str, Any] = {"mode": opts.grade}
     with step("grade"):
         if opts.grade == "brand":
@@ -123,6 +130,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                                  for c in clips}
 
     # -- captions
+    say("Writing captions")
     cap_plan: dict[str, Any] = {"enabled": bool(opts.captions and have_words)}
     if cap_plan["enabled"]:
         with step("captions"):
