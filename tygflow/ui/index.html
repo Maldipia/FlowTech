@@ -134,6 +134,17 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
   </div>
 
   <section class="box">
+    <div class="head"><h2>Audio &amp; sound design</h2><span class="sub">All sounds are TYG-owned, safe to post</span></div>
+    <div class="grid2t" id="soundToggles"></div>
+    <div style="margin-top:12px"><span class="sub">Ambience</span><div class="row" id="ambiences" style="margin-top:8px"></div></div>
+    <div class="sliders" id="volumes" style="margin-top:12px"></div>
+    <div class="folder" style="flex:none;margin-top:12px"><label for="vo" class="sub">Voice-over</label>
+      <input id="vo" type="text" spellcheck="false" autocomplete="off" placeholder="Optional: your recorded voice-over (.m4a, .mp3, .wav)">
+      <button class="ghost" id="voPick" type="button">Choose…</button></div>
+    <p class="note" id="soundNote"></p>
+  </section>
+
+  <section class="box">
     <div class="head"><h2>8 · Advanced</h2><span class="sub">Tap to turn on or off</span></div>
     <div class="grid2t" id="advanced"></div>
     <div class="grid2">
@@ -209,7 +220,8 @@ const $ = (id) => document.getElementById(id);
 const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', length: 30, captions: true,
   end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg', music: false, intro: false,
   slot: null, queue_post: false, letterbox: false, pacing: 'style', stabilize: false, brand_defaults: true,
-  motion: 'style', zoom: 'style', transition: 'style', transition_intensity: 'style', color_preset: null, adjust: {}, protect_colors: true };
+  motion: 'style', zoom: 'style', transition: 'style', transition_intensity: 'style', color_preset: null, adjust: {}, protect_colors: true,
+  sound: {} };
 let DATA = null, JOB = null, POLL = null, PREV_STYLE = null;
 const MOVING = ['cinematic', 'dynamic', 'aesthetic'];   // styles cut to the music's beat
 const STYLE_NOTES = {
@@ -241,6 +253,16 @@ const TRANSITION_NOTES = {
 const INTENSITY_LABEL = { style: "Style's own", none: 'None', subtle: 'Subtle', moderate: 'Moderate', strong: 'Strong' };
 const ADJ_LABEL = { exposure: 'Exposure', contrast: 'Contrast', saturation: 'Saturation', temperature: 'Temperature',
   highlights: 'Highlights', shadows: 'Shadows', vignette: 'Vignette', grain: 'Film grain' };
+const VOL_LABEL = { music_volume: 'Music', clip_volume: 'Clip sound', ambience_volume: 'Ambience', voiceover_volume: 'Voice-over' };
+function buildVolumes() {
+  $('volumes').replaceChildren(...Object.keys(VOL_LABEL).map((k) => {
+    const v = el('span', { class: 'sub', text: String(S.sound[k] ?? 0) });
+    const r = el('input', { type: 'range', min: 0, max: 150, step: 5, value: S.sound[k] ?? 0, 'aria-label': VOL_LABEL[k] + ' volume' });
+    r.addEventListener('input', () => { S.sound[k] = +r.value; v.textContent = r.value; });
+    return el('label', { class: 'slider' }, el('span', { text: VOL_LABEL[k] }), r, v);
+  }));
+  $('vo').value = S.sound.voiceover || '';
+}
 function buildSliders() {
   $('sliders').replaceChildren(...DATA.adjustments.map((k) => {
     const v = el('span', { class: 'sub', text: String(S.adjust[k] || 0) });
@@ -254,7 +276,8 @@ function applyBrand(x) {
   S.pacing = x.default_pacing || 'style'; S.letterbox = x.default_style === 'cinematic';
   S.motion = x.default_motion || 'style'; S.transition = x.default_transition || 'style';
   S.transition_intensity = x.default_transition_intensity || 'style'; S.color_preset = null; S.adjust = {};
-  if (DATA && $('sliders')) buildSliders();
+  S.sound = Object.assign({}, x.default_sound || {});
+  if (DATA && $('sliders')) { buildSliders(); buildVolumes(); }
   S.music = MOVING.includes(x.default_style) && !!x.music; PREV_STYLE = S.style;
   if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural';
 }
@@ -358,6 +381,21 @@ function render() {
   $('variants').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, '1'),
     el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '3'),
     el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '5'));
+  const SD = S.sound;
+  const T = [
+    { k: 'whoosh', l: 'Whoosh on transitions', d: 'A soft swoosh on each transition (or where the story moves on).' },
+    { k: 'impact', l: 'Impact on the reveal', d: 'A deep hit when the product is revealed.' },
+    { k: 'asmr', l: 'ASMR clip sound', d: 'Cleaner, closer, crisper pours, sizzles and textures from your clips.' },
+    { k: 'ducking', l: 'Music ducking', d: 'Music dips under talking and voice-over.' }];
+  $('soundToggles').replaceChildren(...T.map((a) => el('button', { type: 'button', class: 'tog', 'aria-pressed': String(!!SD[a.k]),
+    on: () => { SD[a.k] = !SD[a.k]; render(); } },
+    el('span', { class: 'top' }, el('span', { class: 'l', text: a.l }), el('span', { class: 'm', text: SD[a.k] ? 'ON' : 'OFF' })),
+    el('span', { class: 'd', text: a.d }))));
+  $('ambiences').replaceChildren(...[null, ...DATA.ambiences].map((id) => el('button', { type: 'button', class: 'opt',
+    'aria-pressed': String((SD.ambience || null) === id), on: () => { SD.ambience = id; render(); } },
+    id ? { garden: 'Garden birds', cafe: 'Café', rain: 'Rain', wind: 'Wind' }[id] : 'None')));
+  $('soundNote').textContent = (S.music ? '' : 'Music is off (turn on Licensed music above). ') +
+    'Brand sound presets load when you pick a brand; anything you change wins.';
   $('batchMode').replaceChildren(
     el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.brand_defaults), on: () => { S.brand_defaults = true; render(); } }, "Each brand's own style"),
     el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!S.brand_defaults), on: () => { S.brand_defaults = false; render(); } }, 'Use the options above'));
@@ -397,6 +435,8 @@ function render() {
     if (MOVING.includes(S.style)) st.push(STYLE_NOTES[S.style]);
     if (S.pacing === 'smooth' || S.pacing === 'snappy') st.push((S.pacing === 'smooth' ? 'Smooth' : 'Snappy') + ' pacing: ' + PACING_NOTES[S.pacing].charAt(0).toLowerCase() + PACING_NOTES[S.pacing].slice(1));
     if (S.stabilize) st.push('Steady the shaky clips');
+    const sd = S.sound || {}; const fx = [sd.ambience && sd.ambience + ' ambience', sd.whoosh && 'whooshes', sd.impact && 'a reveal impact', sd.asmr && 'ASMR clip sound', sd.voiceover && 'your voice-over'].filter(Boolean);
+    if (fx.length) st.push('Sound design: ' + fx.join(', '));
     if (S.motion !== 'style') st.push('Motion: ' + DATA.motions[S.motion] + (S.zoom !== 'style' ? ', ' + INTENSITY_LABEL[S.zoom].toLowerCase() + ' zoom' : ''));
     if (S.transition !== 'style') st.push('Transitions: ' + DATA.transitions[S.transition] + (S.transition_intensity !== 'style' ? ', ' + INTENSITY_LABEL[S.transition_intensity].toLowerCase() : ''));
     if (Object.keys(S.adjust).length) st.push('Fine-tune colour: ' + Object.entries(S.adjust).map(([k, v]) => ADJ_LABEL[k].toLowerCase() + ' ' + (v > 0 ? '+' : '') + v).join(', '));
@@ -612,7 +652,12 @@ async function boot() {
     if (code === 200 && d.path) $('batchRoot').value = d.path;
   });
   applyBrand(brand());
-  buildSliders();
+  buildSliders(); buildVolumes();
+  $('vo').addEventListener('input', () => { S.sound.voiceover = $('vo').value.trim() || null; });
+  $('voPick').addEventListener('click', async () => {
+    const { code, data: d } = await api('/api/choose-audio', {});
+    if (code === 200 && d.path) { $('vo').value = d.path; S.sound.voiceover = d.path; }
+  });
   chips(); history(); queue(); render(); folderChanged();
 }
 boot();

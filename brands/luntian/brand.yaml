@@ -15,6 +15,8 @@ default_pacing: smooth
 default_motion: cinematic_travel
 default_transition: cross_dissolve
 default_transition_intensity: subtle
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {ambience: garden, ambience_volume: 35, music_volume: 55}
 look: earthy
 accent: '#6FCF97'
 grade:

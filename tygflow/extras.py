@@ -42,9 +42,9 @@ def music_dir(brand: Brand) -> Path:
     return brand.dir / (brand.raw.get("music_dir") or "music")
 
 
-def licensed_tracks(brand: Brand) -> tuple[list[dict[str, Any]], list[str]]:
-    """(usable tracks, problems). Each track dict gets an absolute 'path'."""
-    d = music_dir(brand)
+def licensed_files(d: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """(usable entries, problems) for a folder with a licenses.yaml. Each entry gets an absolute 'path'.
+    Files in the folder without a complete licence entry are skipped and reported."""
     problems: list[str] = []
     files = sorted(p for p in d.glob("*") if p.suffix.lower() in AUDIO_EXT) if d.is_dir() else []
     lic_path = d / "licenses.yaml"
@@ -69,6 +69,11 @@ def licensed_tracks(brand: Brand) -> tuple[list[dict[str, Any]], list[str]]:
         if f.name not in listed:
             problems.append(f"{f.name}: no licence entry, skipped")
     return ok, problems
+
+
+def licensed_tracks(brand: Brand) -> tuple[list[dict[str, Any]], list[str]]:
+    """(usable tracks, problems). Each track dict gets an absolute 'path'."""
+    return licensed_files(music_dir(brand))
 
 
 def pick_track(tracks: list[dict[str, Any]], run_id: str, wanted: str | None = None) -> dict[str, Any]:

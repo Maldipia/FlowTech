@@ -15,6 +15,8 @@ default_pacing: smooth
 default_motion: natural_lifestyle
 default_transition: cross_dissolve
 default_transition_intensity: subtle
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {ambience: garden, ambience_volume: 30, asmr: true, music_volume: 45}
 look: garden_warm
 accent: '#E0A96D'
 grade:

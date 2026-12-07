@@ -15,6 +15,8 @@ default_pacing: dynamic
 default_motion: fashion_film
 default_transition: whip
 default_transition_intensity: moderate
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {music_volume: 70, whoosh: true}
 look: editorial
 accent: '#C9A0FF'
 grade:

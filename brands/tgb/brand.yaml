@@ -14,6 +14,8 @@ default_pacing: smooth
 default_motion: luxury_slowmo
 default_transition: cross_dissolve
 default_transition_intensity: subtle
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {impact: true, music_volume: 55}
 look: champagne
 accent: '#E8B931'
 grade:

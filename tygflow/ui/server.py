@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .. import batch as batch_mod, config, extras, ingest, looks, media, postcopy, publish
+from .. import batch as batch_mod, config, extras, ingest, looks, media, postcopy, publish, sound
 from ..errors import FlowError
 
 HERE = Path(__file__).resolve().parent
@@ -82,6 +82,7 @@ def brands() -> list[dict[str, Any]]:
             "default_motion": b.raw.get("default_motion", "style"),
             "default_transition": b.raw.get("default_transition", "style"),
             "default_transition_intensity": b.raw.get("default_transition_intensity", "style"),
+            "default_sound": sound.settings(b.raw.get("sound")),
             "look": b.look, "look_label": looks.label(b.look),
             "identity": next((ln[len("# Editing identity: "):] for ln in (b.dir / "brand.yaml").read_text(
                 encoding="utf-8").splitlines() if ln.startswith("# Editing identity: ")), ""),
@@ -134,6 +135,14 @@ def choose_folder() -> str | None:
     return proc.stdout.strip() or None
 
 
+def choose_audio() -> str | None:
+    if platform.system() != "Darwin":
+        return None
+    proc = subprocess.run(["osascript", "-e", 'POSIX path of (choose file with prompt "Pick your voice-over recording" '
+                           'of type {"public.audio"})'], capture_output=True, text=True, timeout=600)
+    return proc.stdout.strip() or None
+
+
 # ------------------------------------------------------------------- jobs
 
 def base_options(body: dict[str, Any]) -> dict[str, Any]:
@@ -152,6 +161,7 @@ def base_options(body: dict[str, Any]) -> dict[str, Any]:
         "color_preset": str(body["color_preset"]) if body.get("color_preset") else None,
         "adjust": {str(k): float(v) for k, v in (body.get("adjust") or {}).items() if float(v)},
         "protect_colors": bool(body.get("protect_colors", True)),
+        "sound": {k: v for k, v in (body.get("sound") or {}).items() if k in sound.SOUND_KEYS},
         "brand_defaults": bool(body.get("brand_defaults", False)),
         "queue_post": bool(body.get("queue_post", False)),
         "engine": "resolve" if body.get("engine") == "resolve" else "ffmpeg"}
@@ -378,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
                              "motions": {k: v["label"] for k, v in config.load_platforms().raw["motion"].items()},
                              "transitions": {k: v["label"] for k, v in config.load_platforms().raw["transitions"].items()},
                              "presets": {k: looks.LOOKS[k]["label"] for k in looks.PRESETS},
-                             "adjustments": list(looks.ADJUSTMENTS), "version": build_version(),
+                             "adjustments": list(looks.ADJUSTMENTS), "ambiences": list(sound.AMBIENCES), "version": build_version(),
                              "watch": watch_state(), "queue": post_queue()})
         elif u.path.startswith("/api/job/"):
             job = _JOBS.get(u.path.rsplit("/", 1)[-1])
@@ -408,6 +418,10 @@ class Handler(BaseHTTPRequestHandler):
             path = choose_folder()
             self._json(200 if path else 501, {"path": path} if path else
                        {"error": "Folder picker only works on a Mac; type the path instead."})
+        elif u.path == "/api/choose-audio":
+            path = choose_audio()
+            self._json(200 if path else 501, {"path": path} if path else
+                       {"error": "File picker only works on a Mac; type the path instead."})
         elif u.path == "/api/reveal":
             p = Path(str(body.get("path", "")))
             if not (_inside(p, runs_root()) and p.exists()):

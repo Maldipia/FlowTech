@@ -12,6 +12,19 @@ from . import config, copyrules, media
 from .errors import FlowError
 
 
+def _sound_args(items: list[str]) -> dict:
+    out = {}
+    for x in items:
+        k, v = x.split("=", 1)
+        if k in ("whoosh", "impact", "asmr", "ducking"):
+            out[k] = v.lower() in ("1", "true", "yes", "on")
+        elif k.endswith("_volume"):
+            out[k] = int(v)
+        else:
+            out[k] = v
+    return out
+
+
 def _run(a) -> int:
     from .pipeline import run
     opts = config.RunOptions(
@@ -23,7 +36,7 @@ def _run(a) -> int:
         pacing=a.pacing, stabilize=a.stabilize, motion=a.motion, zoom=a.zoom, transition=a.transition,
         transition_intensity=a.transition_intensity, color_preset=a.color_preset,
         adjust={k: float(v) for k, v in (x.split("=", 1) for x in a.adjust)},
-        protect_colors=not a.no_protect_colors)
+        protect_colors=not a.no_protect_colors, sound=_sound_args(a.sound))
     res = run(opts, dry_run=a.dry_run, log_to_sheet=a.log_sheet)
     print(json.dumps(res, indent=2, ensure_ascii=False, default=str))
     return 0 if res["status"] in ("success", "dry-run") else 1
@@ -207,6 +220,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="fine-tune, -100..100: exposure contrast saturation temperature highlights shadows "
                         "vignette grain (repeatable)")
     r.add_argument("--no-protect-colors", action="store_true", help="allow strong colour shifts")
+    r.add_argument("--sound", action="append", default=[], metavar="NAME=VALUE",
+                   help="sound design (repeatable): music_volume=60 clip_volume=100 ambience=garden|cafe|rain|wind "
+                        "ambience_volume=35 whoosh=1 impact=1 asmr=1 voiceover=/path/vo.m4a ducking=1")
     r.add_argument("--slot", choices=["product", "lifestyle", "promo", "community"],
                    help="post slot for the caption (default: the brand's own)")
     r.add_argument("--out", help="runs folder (default tyg-flow/runs)")

@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from . import endcard, extras, plan as plan_mod, postcopy, publish, render, sheets_log
+from . import endcard, extras, plan as plan_mod, postcopy, publish, render, sheets_log, sound
 from .config import RunOptions, load_brand, load_platforms, project_root, validate_run
 from .errors import FlowError, step
 
@@ -61,14 +61,19 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
                 say("Burning in captions")
                 final = render.burn_captions(rendered, Path(the_plan["captions"]["ass"]),
                                              Path(the_plan["render"]["final"]))
-            if opts.music:
-                say("Adding licensed music")
-                with step("music"):
-                    tracks, _ = extras.licensed_tracks(brand)
-                    chosen = (the_plan.get("music") or {}).get("file") or opts.music_track
-                    track = extras.pick_track(tracks, run_id, chosen)
-                    result["music"] = {k: track.get(k) for k in ("file", "title", "source", "license", "proof")}
-                    final = extras.add_music(final, Path(track["path"]), out_dir / f"{run_id}_music.mp4")
+            snd = sound.settings(opts.sound)
+            if sound.needed(opts.music, snd):
+                say("Mixing music and sound design")
+                with step("sound"):
+                    track_path = None
+                    if opts.music:
+                        tracks, _ = extras.licensed_tracks(brand)
+                        chosen = (the_plan.get("music") or {}).get("file") or opts.music_track
+                        track = extras.pick_track(tracks, run_id, chosen)
+                        result["music"] = {k: track.get(k) for k in ("file", "title", "source", "license", "proof")}
+                        track_path = Path(track["path"])
+                    final, result["sound"] = sound.apply(final, out_dir / f"{run_id}_mix.mp4", the_plan, brand,
+                                                         snd, track_path)
             if opts.intro:
                 say("Adding the brand intro")
                 final = extras.add_intro(brand, final, out_dir / f"{run_id}_post.mp4",

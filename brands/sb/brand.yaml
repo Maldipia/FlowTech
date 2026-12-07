@@ -14,6 +14,8 @@ default_pacing: balanced
 default_motion: dynamic_movement
 default_transition: whip
 default_transition_intensity: subtle
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {impact: true, music_volume: 70, whoosh: true}
 look: bold_street
 accent: '#FF8A3D'
 grade:

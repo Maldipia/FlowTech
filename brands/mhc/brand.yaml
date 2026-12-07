@@ -15,6 +15,8 @@ default_pacing: balanced
 default_motion: static_product
 default_transition: clean_cuts
 default_transition_intensity: none
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {music_volume: 50}
 look: bright_clean
 accent: '#4ADE80'
 grade:

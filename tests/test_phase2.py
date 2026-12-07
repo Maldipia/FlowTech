@@ -873,3 +873,65 @@ def test_phase_b_renders(motion, transition, pace, fast_broll, tmp_path):
     plan = json.loads(Path(res["plan_path"]).read_text())
     assert plan["look"]["name"] == "warm_cinematic" and plan["look"]["adjust"]["temperature"] == 20
     assert abs(res["verify"]["duration"] - plan["length"]["target"]) <= 1.0
+
+
+# ------------------------------------------------------------- phase C: sound design
+
+from tygflow import sound as _snd  # noqa: E402
+
+
+def test_sound_settings_validate_and_db():
+    s = _snd.settings({"music_volume": 999, "ambience": "none"})
+    assert s["music_volume"] == 150 and s["ambience"] is None and s["ducking"] is True
+    assert _snd.db(0, -12) is None and _snd.db(100, -12) == -12 and _snd.db(60, -12) == pytest.approx(-16.44, abs=0.01)
+    assert _snd.validate({"ambience": "jungle"}) and _snd.validate({"loudness": 3})
+    assert _snd.validate({"voiceover": "/nope/vo.m4a"})
+    assert not _snd.validate({"ambience": "garden", "whoosh": True})
+
+
+def test_bundled_sounds_exist_and_brand_presets():
+    lib = _snd.library()
+    assert all(lib[k].exists() for k in ("whoosh", "impact", "ambience_garden", "ambience_cafe", "ambience_rain"))
+    assert config.brand_defaults(config.load_brand("yani"))["sound"]["asmr"] is True
+    assert config.brand_defaults(config.load_brand("sb"))["sound"]["whoosh"] is True
+
+
+def test_sound_events_whoosh_on_transitions_and_impact_on_reveal():
+    p = _toy_plan()
+    for i, t in enumerate(p["timeline"]):
+        t["story"] = ["hook", "reveal", "desire", "desire", "proof", "cta"][i]
+    ev = _snd.events(p, _snd.settings({"whoosh": True, "impact": True}))
+    assert [r for r, _ in ev].count("whoosh") == 2 and ("impact", 2.0) in ev
+    p["style"]["transition"] = "cut"
+    ev = _snd.events(p, _snd.settings({"whoosh": True}))
+    assert len(ev) == 4                                  # story changes on a hard-cut edit
+
+
+def test_mix_graph_layers():
+    lib = _snd.library()
+    s = _snd.settings({"ambience": "cafe", "asmr": True, "whoosh": True})
+    cmd = _snd.mix_cmd(Path("in.mp4"), Path("out.mp4"), 10.0, s=s, has_audio=True, music=lib["riser"],
+                       lib=lib, evts=[("whoosh", 2.0)])
+    g = cmd[cmd.index("-filter_complex") + 1]
+    assert "sidechaincompress" in g and "equalizer=f=5000" in g and "adelay=2000|2000" in g and "alimiter" in g
+    assert "amix=inputs=4" in g                       # clip + ducked music + ambience + whoosh
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_full_sound_design_render(fast_broll, tmp_path):
+    vo = tmp_path / "vo.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=220:d=4", str(vo)], check=True)
+    opts = config.RunOptions(brand="sb", clips_dir=fast_broll, out_dir=tmp_path / "runs", length=10,
+                             style="cinematic", grade="look", music=True, end_card=False,
+                             sound={"whoosh": True, "impact": True, "ambience": "rain", "asmr": True,
+                                    "voiceover": str(vo), "music_volume": 70})
+    res = run_live(opts)
+    assert res["status"] == "success", res.get("error")
+    assert res["sound"]["voiceover"] and res["sound"]["ambience"] == "rain"
+    assert any(e["sound"] == "whoosh" for e in res["sound"]["events"])
+    assert abs(res["verify"]["duration"] - 10) <= 1.0
+    # the mix is actually audible
+    out = subprocess.run(["ffmpeg", "-v", "info", "-i", res["output"], "-af", "volumedetect", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    mean = float(out.split("mean_volume:")[1].split("dB")[0])
+    assert -45 < mean < -3

@@ -267,6 +267,8 @@ class RunOptions:
     adjust: dict[str, float] = field(default_factory=dict)  # exposure, contrast, saturation, temperature,
                                     # highlights, shadows, vignette, grain: -100..100 (0 = untouched)
     protect_colors: bool = True     # keep product colours true (vibrance, limited temperature)
+    sound: dict[str, Any] = field(default_factory=dict)   # tygflow.sound.DEFAULTS keys: volumes, ambience,
+                                    # whoosh, impact, asmr, voiceover, ducking
 
 
 def brand_defaults(brand: Brand) -> dict[str, Any]:
@@ -286,7 +288,8 @@ def brand_defaults(brand: Brand) -> dict[str, Any]:
             "transition": brand.raw.get("default_transition", "style"),
             "transition_intensity": brand.raw.get("default_transition_intensity", "style"),
             "letterbox": style == "cinematic",
-            "music": has_music and style in ("cinematic", "dynamic", "aesthetic")}
+            "music": has_music and style in ("cinematic", "dynamic", "aesthetic"),
+            "sound": dict(brand.raw.get("sound") or {})}
 
 
 def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
@@ -307,6 +310,10 @@ def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
     bad = [k for k, v in opts.adjust.items() if k not in ADJUSTMENTS or not -100 <= float(v) <= 100]
     if bad:
         raise ConfigError(f"bad colour adjustment(s): {bad}", hint=f"use {ADJUSTMENTS} from -100 to 100")
+    from .sound import validate as _sound_problems
+    sp = _sound_problems(opts.sound)
+    if sp:
+        raise ConfigError("; ".join(sp))
     if opts.pacing not in PACING:
         raise ConfigError(f"unknown pacing {opts.pacing!r}", hint=f"use one of {PACING}")
     if opts.grade == "look" and not (brand.look or opts.color_preset):
