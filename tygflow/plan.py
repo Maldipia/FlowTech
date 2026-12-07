@@ -85,14 +85,20 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     say("Finding dead air, fillers and retakes")
     energy: dict[str, list[float]] = {}
     keeps: dict[str, list[tuple[float, float]]] = {}
+    broll_ids: list[str] = []
     for c in clips:
         p = Path(c.path)
         with step("hooks"):
             energy[c.id] = an.energy(p) if c.has_audio else []
         with step("cutlist"):
-            sil = an.silences(p, cut["silence_db"], cut["min_silence"]) \
-                if (opts.cut_silence and style["cut_silence"] and c.has_audio) else []
             t = transcripts.get(c.id) or transcribe.empty()
+            # b-roll (nature, product, ambience): no speech means "quiet" is the shot itself,
+            # not dead air, so only clips with words get the silence cut
+            broll = need_words and not transcribe.words(t)
+            sil = an.silences(p, cut["silence_db"], cut["min_silence"]) \
+                if (opts.cut_silence and style["cut_silence"] and c.has_audio and not broll) else []
+            if broll and opts.cut_silence and c.has_audio:
+                broll_ids.append(c.id)
             fill = cutlist.filler_ranges(t, brand.filler_words) if style["cut_fillers"] else []
             ret = cutlist.retake_ranges(t) if style["cut_retakes"] else []
             keeps[c.id] = cutlist.keep_ranges(c.duration, silences=sil, fillers=fill, retakes=ret,
@@ -117,8 +123,19 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     if opts.intro:
         with step("intro"):
             intro_s = an.intro_seconds(brand)
+    if broll_ids:
+        warnings.append(f"no speech in {len(broll_ids)} clip(s), kept them whole (no silence cut)")
+    # -- fit the length to the footage: never promise more than the clips hold
+    tol = rules.cut["length_tolerance"]
+    target = float(opts.length)
+    usable = sum(b - a for r in keeps.values() for a, b in r) + end_card_s + intro_s
+    if usable < target * (1 - tol):
+        fits = [L for L in rules.allowed_lengths if L * (1 - tol) <= usable]
+        target = float(max(fits)) if fits else round(usable, 3)
+        warnings.append(f"the clips only have {usable:.0f}s of usable footage, so this is a "
+                        f"{target:.0f}s reel instead of {opts.length}s (add more clips for a longer one)")
     with step("cutlist"):
-        segments, w = cutlist.build_edit([c.id for c in clips], keeps, target=float(opts.length),
+        segments, w = cutlist.build_edit([c.id for c in clips], keeps, target=target,
                                          end_card=end_card_s + intro_s, hook=hook_tuple,
                                          max_segment=style.get("max_segment_seconds"),
                                          min_segment=cut["min_segment"])
@@ -166,10 +183,9 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         timeline.append({"clip_id": "endcard", "role": "endcard", "src_in": 0.0, "src_out": end_card_s,
                          "rec_in": round(body_len, 3), "rec_out": round(total, 3), "length": end_card_s})
 
-    tol = rules.cut["length_tolerance"]
-    within = abs(total - opts.length) <= opts.length * tol + 1e-6
+    within = abs(total - target) <= target * tol + 1e-6
     if not within:
-        warnings.append(f"edit is {total:.1f}s vs {opts.length}s target (outside ±{int(tol * 100)}%)")
+        warnings.append(f"edit is {total:.1f}s vs {target:.0f}s target (outside ±{int(tol * 100)}%)")
 
     plan = {
         "version": PLAN_VERSION,
@@ -196,7 +212,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                      and brand.end_card_template.exists() else None},
         "intro": {"enabled": opts.intro, "seconds": intro_s},
         "music": {"enabled": opts.music, "track": opts.music_track},
-        "length": {"target": opts.length, "actual": round(total, 3), "within_tolerance": within},
+        "length": {"target": target, "requested": opts.length, "actual": round(total, 3),
+                   "within_tolerance": within},
         "render": {"name": run_id, "format": "mp4", "codec": "H264",
                    "path": str(out_dir / f"{run_id}.mp4"),
                    "final": str(out_dir / f"{run_id}_final.mp4")},

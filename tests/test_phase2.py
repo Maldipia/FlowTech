@@ -46,7 +46,7 @@ def test_every_brand_slot_passes_platform_rules(brand, slot):
     assert parts[0] == post["hook"]
     assert 2 <= len(parts[1].splitlines()) <= 3
     assert parts[2] == post["cta"]
-    assert 5 <= len(copyrules.hashtags(parts[3])) <= 10
+    assert len(copyrules.hashtags(parts[3])) == 3                  # Pia: 3 hashtags per post
     for pid, e in post["platforms"].items():
         assert copyrules.check_post(pid, rules.platforms, e["caption"], title=e.get("title")) == []
 
@@ -87,6 +87,8 @@ def test_threads_and_youtube_versions():
     assert len(copyrules.hashtags(th)) <= 1
     yt = post["platforms"]["youtube_shorts"]
     assert yt["title"] and len(yt["title"]) <= 100 and len(copyrules.hashtags(yt["caption"])) <= 3
+    for pid, e in post["platforms"].items():
+        assert len(copyrules.hashtags(e["caption"])) == (1 if pid == "threads" else 3), pid
 
 
 def test_post_files_written(tmp_path):
@@ -506,3 +508,59 @@ def test_publisher_uses_graph_v27_reels_flow():
         assert must in text
     order = [n["name"] for n in wf["nodes"]]
     assert order.index("IG container") < order.index("IG publish") < order.index("FB start") < order.index("FB publish")
+
+
+# ---------------------------------------- Luntian fix: b-roll + short footage
+
+@pytest.fixture
+def quiet_broll(tmp_path):
+    """3 x 6 s scenery clips with near-silent ambience and no speech (like Luntian)."""
+    d = tmp_path / "broll"
+    d.mkdir()
+    for i in range(3):
+        f = d / f"cabin_{i}.mov"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                        "testsrc2=size=1920x1080:rate=30:duration=6", "-f", "lavfi", "-i",
+                        "anoisesrc=d=6:a=0.002", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-shortest", str(f)], check=True)
+        (d / f"cabin_{i}.transcript.json").write_text('{"language": "en", "segments": []}')
+    return d
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_broll_is_not_silence_cut_and_short_footage_fits_length(quiet_broll, tmp_path):
+    from tygflow.pipeline import run
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=30,
+                             end_card=False)
+    res = run(opts, dry_run=True)
+    assert res["status"] == "dry-run", res.get("error")
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    # quiet scenery kept whole: 3 x 6 s = 18 s usable, not cut down as "dead air"
+    kept = sum(b - a for r in plan["keep_ranges"].values() for a, b in r)
+    assert kept > 17.5
+    # 18 s of footage can't make 30 s: the reel is fitted to 15 s and says so
+    assert plan["length"]["requested"] == 30 and plan["length"]["target"] == 15
+    assert plan["length"]["within_tolerance"]
+    assert any("instead of 30s" in w for w in res["warnings"])
+    assert any("no speech" in w for w in res["warnings"])
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_short_footage_renders_and_passes_verify(quiet_broll, tmp_path):
+    from tygflow.pipeline import run
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=30,
+                             end_card=False)
+    res = run(opts, dry_run=False, log_to_sheet=False)
+    assert res["status"] == "success", res.get("error")
+    assert abs(res["verify"]["duration"] - 15) <= 1.5
+
+
+def test_tiny_footage_uses_what_there_is(quiet_broll, tmp_path):
+    from tygflow import plan as plan_mod
+    an = plan_mod.Analyzers()
+    real_probe = an.probe
+    an.probe = lambda d: real_probe(d)[:1]           # one 6 s clip only
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=15,
+                             end_card=False)
+    p = plan_mod.build(opts, config.load_brand("luntian"), config.load_platforms(), analyzers=an, dry_run=True)
+    assert p["length"]["target"] == pytest.approx(6.0, abs=0.2) and p["length"]["within_tolerance"]

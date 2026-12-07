@@ -38,6 +38,7 @@ slots:
       - "Share niyo naman ang order niyo, ifefeature namin!"
     cta: "Tag a friend na mahilig din sa tipid."
     question: "Ano ang pinaka-favorite niyong order sa amin?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
 hashtags:
   core: ["#MustHaveCorner", "#TipidTips", "#WholesalePH"]
   pool: ["#RiceDelivery", "#FreshFoodPH", "#CaviteDelivery", "#GroceryDelivery", "#NanayTips", "#BigasPH", "#AmadeoCavite"]

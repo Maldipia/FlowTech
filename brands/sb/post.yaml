@@ -41,6 +41,7 @@ slots:
       - "Tag us when your pair arrives, ifefeature ka namin."
     cta: "Share your unboxing and tag us!"
     question: "What pair are you hunting next?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
 hashtags:
   core: ["#SoleBlessing", "#LegitFreshYours", "#SneakersPH"]
   pool: ["#SneakerheadsPH", "#LegitCheck", "#CODPhilippines", "#KicksPH", "#SneakerDrop", "#OOTDph", "#NikePH"]

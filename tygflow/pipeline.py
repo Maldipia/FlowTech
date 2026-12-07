@@ -74,7 +74,7 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
                                          f["width"], f["height"], f["fps"])
             say("Checking the final file")
             result["verify"] = render.verify(final, width=f["width"], height=f["height"], fps=f["fps"],
-                                             target=float(opts.length),
+                                             target=float(the_plan["length"]["target"]),
                                              tolerance=rules.cut["length_tolerance"])
             output = str(final)
             status = "success"

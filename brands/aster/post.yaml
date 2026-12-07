@@ -38,6 +38,7 @@ slots:
       - "Tag us para ma-feature ka next."
     cta: "Post your fit and tag us!"
     question: "Who's your style inspo right now?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
 hashtags:
   core: ["#AST3R", "#OOTDPH", "#AffordableFashionPH"]
   pool: ["#GenZStyle", "#FashionPH", "#StreetStylePH", "#OOTD", "#BudgetFits", "#StyleInspo", "#ThriftyFits"]

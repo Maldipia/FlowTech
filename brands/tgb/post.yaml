@@ -38,6 +38,7 @@ slots:
       - "Congrats sa lahat ng nakatapos ng layaway!"
     cta: "Share your TGB piece and tag us!"
     question: "Para kanino ang susunod mong gold piece?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
 hashtags:
   core: ["#TheGoldBlessing", "#GoldLayaway", "#RealGoldPH"]
   pool: ["#GoldJewelryPH", "#LayawayPH", "#InvestmentPiece", "#DreamPiece", "#GoldPH", "#SinceSixteen", "#AlahasPH"]

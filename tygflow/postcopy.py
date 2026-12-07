@@ -24,7 +24,7 @@ from .errors import ConfigError
 
 SLOTS = ("product", "lifestyle", "promo", "community")
 SLOT_DAY = {"product": 0, "lifestyle": 2, "promo": 4, "community": 6}   # Mon, Wed, Fri, Sun
-MASTER_TAGS = (5, 10)            # Pia's rule for the master post
+TAG_COUNT = 3                    # Pia, 2026-12-07: "just use 3" hashtags on every post (IG caps at 5)
 QUOTE_MAX = 90
 
 
@@ -61,8 +61,8 @@ def validate_copy(brand_id: str, raw: dict[str, Any]) -> None:
             raise ConfigError(f"brand {brand_id}: slot {s} question must end with '?'")
     tags = raw.get("hashtags") or {}
     allt = list(tags.get("core") or []) + list(tags.get("pool") or [])
-    if len(allt) < MASTER_TAGS[0]:
-        raise ConfigError(f"brand {brand_id}: post.yaml needs at least {MASTER_TAGS[0]} hashtags")
+    if len(allt) < TAG_COUNT:
+        raise ConfigError(f"brand {brand_id}: post.yaml needs at least {TAG_COUNT} hashtags")
     for t in allt:
         if not re.fullmatch(r"#[\wÀ-￿]+", t):
             raise ConfigError(f"brand {brand_id}: bad hashtag {t!r}")
@@ -97,7 +97,9 @@ def compose(brand: Brand, rules: PlatformRules, *, slot: str, run_id: str,
         body.insert(0, f"“{quote}”")
     tags_cfg = copy["hashtags"]
     tags = list(tags_cfg.get("core") or []) + list(tags_cfg.get("pool") or [])
-    master_tags = tags[:MASTER_TAGS[1]]
+    count = int(copy.get("hashtag_count", TAG_COUNT))
+    tags = tags[:count]                   # core tags first, so these are the brand's top 3
+    master_tags = tags
 
     def text(n_tags: int, *, lines: list[str] | None = None, cta: str | None = c["cta"],
              ending: str | None = None) -> str:
@@ -135,9 +137,8 @@ def compose(brand: Brand, rules: PlatformRules, *, slot: str, run_id: str,
         probs = copyrules.check_post(pid, rules.platforms, cap, title=title)
         if probs:
             out["problems"][pid] = probs
-    mt = len(master_tags)
-    if not MASTER_TAGS[0] <= mt <= MASTER_TAGS[1]:
-        out["problems"]["master"] = [f"{mt} hashtags, want {MASTER_TAGS[0]}-{MASTER_TAGS[1]}"]
+    if len(master_tags) != count:
+        out["problems"]["master"] = [f"{len(master_tags)} hashtags, want {count}"]
     return out
 
 

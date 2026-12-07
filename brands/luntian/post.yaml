@@ -38,6 +38,7 @@ slots:
       - "Tag us in your cabin photos!"
     cta: "Share your Luntian moment and tag us."
     question: "What was your favorite part of the stay?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
 hashtags:
   core: ["#LuntianLogCabin", "#TagaytayStaycation", "#NatureEscape"]
   pool: ["#TagaytayPH", "#LogCabinPH", "#StaycationPH", "#WeekendGetaway", "#CoolClimatePH", "#SlowLiving", "#CaviteTravel"]

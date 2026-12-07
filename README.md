@@ -80,7 +80,7 @@ Every run also appends to `runs/flow_log.csv`; live runs append to the brand She
 - **Post caption + hashtags** for every run (`post.txt` / `post.json` in the run folder): Hook → Body (2–3 lines)
   → CTA → hashtags, in the brand's own voice from `brands/<id>/post.yaml`, one version per platform checked
   against `platforms.yaml` limits. Slots: Mon product, Wed lifestyle, Fri promo, Sun community (`--slot`).
-  Instagram now allows max 5 hashtags, so the master post has 10 and the IG version is trimmed to 5.
+  Every post uses the brand's top 3 hashtags (`hashtag_count` in post.yaml); Threads gets 1.
 - **Licensed music** (`--music`): only tracks listed in `brands/<id>/music/licenses.yaml` with source, licence and
   proof are used; unlisted files are skipped. The bed ducks under the voice and fades out.
 - **Brand intro** (`--intro`): `brands/<id>/intro.mp4` (under 3 s, set `intro: intro.mp4` in brand.yaml). Its

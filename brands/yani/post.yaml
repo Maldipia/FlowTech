@@ -38,6 +38,7 @@ slots:
       - "I-tag kami sa mga litrato niyo!"
     cta: "I-share ang YANI moment mo at i-tag kami."
     question: "Ano ang pinaka-paborito mong sulok dito?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
 hashtags:
   core: ["#YANIGardenCafe", "#AmadeoCavite", "#CafePH"]
   pool: ["#GardenCafe", "#CaviteFoodTrip", "#KapeTayo", "#CoffeePH", "#FoodiePH", "#TagaytayNearby", "#WeekendTambay"]
