@@ -92,7 +92,7 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
 <header>
   <div class="brandmark">
     <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F1115" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg></div>
-    <h1>TYG Flow</h1><span class="sub">Edit setup</span>
+    <h1>TYG Flow</h1><span class="sub">Edit setup <span id="ver"></span></span>
   </div>
   <div class="chips" id="chips"></div>
 </header>
@@ -260,7 +260,7 @@ function render() {
     { k: 'cut_silence', l: 'Silence & retake cut', d: 'Drops dead air, repeated takes and filler words.' },
     { k: null, l: 'Shot color match', d: 'Included in the Natural and Cinematic grades: evens out clips from different phones.', on: S.grade === 'natural' || S.grade === 'cinematic' },
     { k: 'letterbox', l: 'Cinema bars', d: 'Thin black bars top and bottom for a film feel.' },
-    { k: null, l: 'Beat sync', d: 'Lines cuts up with the brand music track.', soon: 'SOON' },
+    { k: null, l: 'Beat sync', d: 'Automatic with Cinematic style + Licensed music: cuts land on the beat.', on: S.style === 'cinematic' && S.music },
     { k: null, l: 'Price card from Sheet', d: 'Price, sizes or layaway terms on screen.', soon: 'SOON' },
     { k: null, l: 'Cover frame + title', d: 'Sharpest frame plus title text.', soon: 'SOON' },
     { k: null, l: 'Phone approval', d: 'Preview link: approve, pick a version or redo.', soon: 'PHASE 3' },
@@ -504,6 +504,7 @@ function showBatch(res) {
 async function boot() {
   const { data } = await api('/api/state');
   DATA = data;
+  if ($('ver')) $('ver').textContent = data.version ? '· build ' + data.version : '';
   const sb = brand(); S.end_card = !!sb.cta;
   $('clips').value = data.default_clips; S.clips = data.default_clips;
   $('clips').addEventListener('input', folderChanged);

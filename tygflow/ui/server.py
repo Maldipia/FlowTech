@@ -304,6 +304,17 @@ def _summarise(res: dict[str, Any]) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- handler
 
+def build_version() -> str:
+    """Short git commit of the running code, so the dashboard can show it."""
+    import subprocess
+    try:
+        out = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"],
+                             capture_output=True, text=True, timeout=3)
+        return out.stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "TYGFlow"
 
@@ -341,12 +352,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(raw)
         elif u.path == "/api/state":
             default = config.project_root() / "samples" / "sb"
             self._json(200, {"status": status(), "brands": brands(), "history": history(),
-                             "default_clips": str(default), "lengths": config.load_platforms().allowed_lengths,
+                             "default_clips": str(default), "lengths": config.load_platforms().allowed_lengths, "version": build_version(),
                              "watch": watch_state(), "queue": post_queue()})
         elif u.path.startswith("/api/job/"):
             job = _JOBS.get(u.path.rsplit("/", 1)[-1])

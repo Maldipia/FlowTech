@@ -148,3 +148,11 @@ def test_batch_and_watch_endpoints(ui, tmp_path, monkeypatch):
     assert code == 200 and w["on"] and (inbox / "sb").is_dir() and (inbox / "_done").is_dir()
     code, raw = call(base + "/api/watch", {"on": False})
     assert json.loads(raw)["on"] is False
+
+
+def test_build_version_and_beat_sync_tile():
+    from tygflow.ui import server
+    assert server.build_version()
+    html = (server.HERE / "index.html").read_text()
+    assert "'Beat sync'" in html and "soon: 'SOON' }," not in html.split("'Beat sync'")[1].split("\n")[0]
+    assert 'id="ver"' in html
