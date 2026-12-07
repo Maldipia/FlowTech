@@ -1,0 +1,207 @@
+{
+  "name": "Flow MHC · Errors",
+  "nodes": [
+    {
+      "id": "8bb83314-a211-553d-a0d9-af433eef7e65",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "05833493-8b7b-594c-b8e9-ef5a5d27330c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7d0b27b9-d1c7-5e56-acbd-65f95730ae53",
+              "name": "brand",
+              "value": "mhc",
+              "type": "string"
+            },
+            {
+              "id": "e47ef2c2-f4ce-528c-af6a-aff2091de5fe",
+              "name": "sheet_id",
+              "value": "CONFIG_SHEET_ID_MHC",
+              "type": "string"
+            },
+            {
+              "id": "0c3bbbc6-3c65-5895-9f34-18f4374973f3",
+              "name": "ig_user_id",
+              "value": "CONFIG_IG_USER_ID_MHC",
+              "type": "string"
+            },
+            {
+              "id": "9fcf0b57-dad1-5479-a198-9386a8e8634b",
+              "name": "page_id",
+              "value": "CONFIG_PAGE_ID_MHC",
+              "type": "string"
+            },
+            {
+              "id": "c816444b-1744-54fa-b078-7314ef2163f1",
+              "name": "supabase_url",
+              "value": "CONFIG_SUPABASE_URL",
+              "type": "string"
+            },
+            {
+              "id": "6c6142f5-42eb-5b7f-a453-29bdd2ae77fa",
+              "name": "bucket",
+              "value": "flow-reels",
+              "type": "string"
+            },
+            {
+              "id": "ec02cf4d-76c5-56c4-8573-6da7f09897ac",
+              "name": "graph",
+              "value": "https://graph.facebook.com/v27.0",
+              "type": "string"
+            },
+            {
+              "id": "5e1e679c-e406-5302-8538-7535a983f89a",
+              "name": "rupload",
+              "value": "https://rupload.facebook.com/video-upload/v27.0",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "52dca0ef-9ca8-5f99-8201-fbd604e2edca",
+      "name": "Log error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Flow Errors"
+        },
+        "options": {},
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow": "={{ $('Error Trigger').first().json.workflow.name }}",
+            "node": "={{ $('Error Trigger').first().json.execution.lastNodeExecuted }}",
+            "message": "={{ ($('Error Trigger').first().json.execution.error || {}).message }}",
+            "execution_url": "={{ $('Error Trigger').first().json.execution.url }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "flow-mhc-sheets",
+          "name": "Flow MHC Google service account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Log error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Asia/Manila"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "generatedBy": "tygflow scripts/make_n8n.py"
+  }
+}

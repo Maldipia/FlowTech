@@ -1,0 +1,77 @@
+# Must Have Corner (mhc) — Flow brand config. Secrets never go here.
+# sheet_id can also come from env FLOW_SHEET_ID_MHC.
+# end_card.cta: [ASK PIA] — runs with an end card fail until this is set.
+# grade.preset name is a placeholder until Pia confirms (preset_confirmed: false).
+id: mhc
+name: Must Have Corner
+what: Rice & fresh food wholesale delivery
+voice: Taglish · practical, motherly
+hook: Savings + delivery
+default_slot: Mon · Product
+# Editing identity: Product demo: problem → solution, bright and clear
+default_style: product_showcase
+default_grade: look
+default_pacing: balanced
+default_motion: static_product
+default_transition: clean_cuts
+default_transition_intensity: none
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {music_volume: 50}
+look: bright_clean
+accent: '#4ADE80'
+grade:
+  preset: Bright & fresh
+  preset_confirmed: false
+  lut: grade.cube
+end_card:
+  cta: null
+  template: null
+  seconds: 2.5
+  background: '#4ADE80'
+  text_color: '#111111'
+logo: logo.png
+caption_style:
+  font: Inter
+  size: 64
+  color: '#FFFFFF'
+  outline_color: '#000000'
+  outline: 4
+  bold: true
+  position: lower_third
+music_dir: music
+sheet_id: null
+metricool_brand_id: null
+platforms:
+  instagram_reels: true
+  facebook_reels: true
+  tiktok: true
+  youtube_shorts: false
+  threads: true
+  facebook_feed: true
+hook_keywords:
+- tipid
+- mura
+- sulit
+- delivery
+- deliver
+- presyo
+- price
+- kilo
+- sako
+- bigas
+- rice
+- fresh
+- libre
+- free
+filler_words:
+- um
+- uh
+- uhm
+- umm
+- ah
+- ahh
+- eh
+- erm
+- hmm
+- ano
+- ay

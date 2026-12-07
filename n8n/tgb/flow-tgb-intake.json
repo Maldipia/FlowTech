@@ -1,0 +1,585 @@
+{
+  "name": "Flow TGB · Intake",
+  "nodes": [
+    {
+      "id": "9e1a7f1f-c124-5d93-a987-edfc87f8bef7",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "flow-tgb-intake",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "flow-tgb-intake",
+          "name": "Flow TGB intake secret"
+        }
+      },
+      "webhookId": "448f9905-4c49-5175-8a0f-879427ad702d"
+    },
+    {
+      "id": "aeb6a725-8115-5816-825a-faf583ec2740",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a4d8d0b5-a584-5777-b5fc-cae79a11202d",
+              "name": "brand",
+              "value": "tgb",
+              "type": "string"
+            },
+            {
+              "id": "ecf5cfe9-43c6-5b99-97e4-3e91ba6d4497",
+              "name": "sheet_id",
+              "value": "CONFIG_SHEET_ID_TGB",
+              "type": "string"
+            },
+            {
+              "id": "84d867e7-2acd-50ec-971d-689bd89dc6b7",
+              "name": "ig_user_id",
+              "value": "CONFIG_IG_USER_ID_TGB",
+              "type": "string"
+            },
+            {
+              "id": "27e80d87-425f-56a8-8711-7a7900fac0b2",
+              "name": "page_id",
+              "value": "CONFIG_PAGE_ID_TGB",
+              "type": "string"
+            },
+            {
+              "id": "0089e911-b6a0-5f9a-90ea-d73d51e2471b",
+              "name": "supabase_url",
+              "value": "CONFIG_SUPABASE_URL",
+              "type": "string"
+            },
+            {
+              "id": "8ba44f64-10ae-5e7d-a3c9-52335a14001b",
+              "name": "bucket",
+              "value": "flow-reels",
+              "type": "string"
+            },
+            {
+              "id": "c59556f2-9c50-5095-9fc0-565eb9d5ca26",
+              "name": "graph",
+              "value": "https://graph.facebook.com/v27.0",
+              "type": "string"
+            },
+            {
+              "id": "564e7a7e-95ff-5a02-a74e-754184d046c8",
+              "name": "rupload",
+              "value": "https://rupload.facebook.com/video-upload/v27.0",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "c8b3312b-812a-50ed-97b2-4a1923aebfb5",
+      "name": "Same brand?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a85475b9-5477-5cd7-b1f6-6d7daf7b004f",
+              "leftValue": "={{ $('Webhook').first().json.body.brand }}",
+              "rightValue": "tgb",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e167d93a-9534-5a96-a2ec-0f262c1df681",
+      "name": "Wrong brand",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        520
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": \"this flow only takes tgb\" } }}",
+        "options": {
+          "responseCode": 403
+        }
+      }
+    },
+    {
+      "id": "ee3ff4c3-5256-50ef-9807-5182ce84d7bd",
+      "name": "Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "fe1a3389-e809-532e-845d-70313f4e83b7",
+                    "leftValue": "={{ $('Webhook').first().json.body.action }}",
+                    "rightValue": "sign",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "sign"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "0f364a02-a27f-5c2d-961e-ccbeb71fe6e0",
+                    "leftValue": "={{ $('Webhook').first().json.body.action }}",
+                    "rightValue": "queue",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "queue"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "0f1885ac-30d3-5ee7-a558-2ad17a7b4d34",
+      "name": "Sign upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.supabase_url }}/storage/v1/object/upload/sign/{{ $('Config').first().json.bucket }}/{{ $('Config').first().json.brand + '/' + $('Webhook').first().json.body.filename }}",
+        "authentication": "predefinedCredentialType",
+        "options": {
+          "timeout": 120000
+        },
+        "nodeCredentialType": "supabaseApi"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "flow-supabase",
+          "name": "Flow Supabase"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "971da781-fb52-5060-9cd4-706cc5d23e1c",
+      "name": "Send upload URL",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"upload_url\": $('Config').first().json.supabase_url + '/storage/v1' + $json.url, \"video_url\": $('Config').first().json.supabase_url + '/storage/v1/object/public/' + $('Config').first().json.bucket + '/' + $('Config').first().json.brand + '/' + $('Webhook').first().json.body.filename } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "65a9170b-4051-5e73-9cda-9364ed4f683e",
+      "name": "Add to Post Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        400
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Post Queue"
+        },
+        "options": {},
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $('Webhook').first().json.body.run_id }}",
+            "brand": "={{ $('Webhook').first().json.body.brand }}",
+            "slot": "={{ $('Webhook').first().json.body.slot }}",
+            "scheduled_at": "={{ $('Webhook').first().json.body.scheduled_at }}",
+            "scheduled_unix": "={{ $('Webhook').first().json.body.scheduled_unix }}",
+            "video_url": "={{ $('Webhook').first().json.body.video_url }}",
+            "ig_caption": "={{ ($('Webhook').first().json.body.captions.instagram_reels || {}).caption || '' }}",
+            "fb_caption": "={{ ($('Webhook').first().json.body.captions.facebook_reels || {}).caption || '' }}",
+            "status": "queued"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "brand",
+              "displayName": "brand",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "slot",
+              "displayName": "slot",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "scheduled_at",
+              "displayName": "scheduled_at",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "scheduled_unix",
+              "displayName": "scheduled_unix",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "video_url",
+              "displayName": "video_url",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "ig_caption",
+              "displayName": "ig_caption",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "fb_caption",
+              "displayName": "fb_caption",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "ig_media_id",
+              "displayName": "ig_media_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            },
+            {
+              "id": "fb_video_id",
+              "displayName": "fb_video_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "flow-tgb-sheets",
+          "name": "Flow TGB Google service account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "355f55a1-fb00-55eb-8c4c-356e9cb7940a",
+      "name": "Queued",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        380
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f80224c9-ac42-5c77-afa6-fb3e6c406090",
+      "name": "Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        560
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": $json.error ? JSON.stringify($json.error).slice(0, 300) : \"failed\" } }}",
+        "options": {
+          "responseCode": 502
+        }
+      }
+    },
+    {
+      "id": "4ba8d15c-cabd-5e8e-b20b-7dfa6c12fa0d",
+      "name": "Unknown action",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": \"unknown action\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Same brand?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Same brand?": {
+      "main": [
+        [
+          {
+            "node": "Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wrong brand",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action": {
+      "main": [
+        [
+          {
+            "node": "Sign upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add to Post Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign upload": {
+      "main": [
+        [
+          {
+            "node": "Send upload URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Post Queue": {
+      "main": [
+        [
+          {
+            "node": "Queued",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Asia/Manila",
+    "errorWorkflow": "CONFIG_ERROR_WORKFLOW_ID_TGB"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "generatedBy": "tygflow scripts/make_n8n.py"
+  }
+}

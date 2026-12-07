@@ -1,0 +1,22 @@
+# secrets — never commit
+.env
+*.env
+*service-account*.json
+*credentials*.json
+client_secret*.json
+
+# run outputs and media
+runs/
+samples/**/*.mp4
+samples/**/*.mov
+samples/**/*.MOV
+samples/**/*.MP4
+samples/sb_synthetic/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+.DS_Store

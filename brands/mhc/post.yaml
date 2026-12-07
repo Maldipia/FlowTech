@@ -1,0 +1,45 @@
+# Must Have Corner post copy — Taglish, practical, motherly. Hook = savings + delivery.
+post_time: "07:00"
+timezone: Asia/Manila
+slots:
+  product:
+    hooks:
+      - "Mas tipid pag wholesale, mars! 🛒"
+      - "Bigas at fresh food, diretso sa bahay mo. 🚚"
+    body:
+      - "Wholesale price, hindi mo na kailangang lumabas."
+      - "Fresh at maayos ang dating, promise yan."
+    cta: "Message us para sa price list at delivery schedule."
+    question: "Ano ang laging kulang sa kusina niyo?"
+  lifestyle:
+    hooks:
+      - "Busy si nanay? Kami na bahala sa grocery. 💚"
+      - "Less pila, more time sa pamilya."
+    body:
+      - "Order mo lang, idedeliver namin."
+      - "Para sa pamilyang gusto ng tipid at fresh."
+    cta: "Send us a message para mag-order."
+    question: "Ilang beses kayo nag-gogrocery kada linggo?"
+  promo:
+    hooks:
+      - "Tipid alert! May promo kami ngayong linggo. 🛒"
+      - "Mas malaking tipid, libreng hassle."
+    body:
+      - "Wholesale price plus delivery sa bahay mo."
+      - "Limited lang ito, kaya order na habang meron pa."
+    cta: "Message us ngayon para ma-reserve ang order mo."
+    question: "Anong item ang gusto niyong i-promo namin next?"
+  community:
+    hooks:
+      - "Salamat sa mga suki namin! 💚"
+      - "Isa na namang order, delivered with love. 🚚"
+    body:
+      - "Kayo ang dahilan kung bakit kami tuloy-tuloy."
+      - "Share niyo naman ang order niyo, ifefeature namin!"
+    cta: "Tag a friend na mahilig din sa tipid."
+    question: "Ano ang pinaka-favorite niyong order sa amin?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
+hashtags:
+  core: ["#MustHaveCorner", "#TipidTips", "#WholesalePH"]
+  pool: ["#RiceDelivery", "#FreshFoodPH", "#CaviteDelivery", "#GroceryDelivery", "#NanayTips", "#BigasPH", "#AmadeoCavite"]
+youtube_title: "{hook} | Must Have Corner"

@@ -1,0 +1,200 @@
+# Platform rules (brief section 6, verified Dec 2026 — re-check before shipping).
+# Safe zones are pixels on the platform frame where app UI covers the video.
+# Captions, price card and logo must stay out of them. Values are conservative
+# estimates; tighten them after checking real app screenshots.
+
+formats:
+  "9:16": {width: 1080, height: 1920}
+  "4:5":  {width: 1080, height: 1350}
+  "1:1":  {width: 1080, height: 1080}
+  "16:9": {width: 1920, height: 1080}
+
+default_fps: 30
+allowed_lengths: [10, 15, 30, 45, 60]
+
+platforms:
+  instagram_reels:
+    label: Instagram Reels
+    format: "9:16"
+    caption_max_chars: 2200
+    hashtags: {min: 0, max: 5}        # IG hard limit since Dec 2025 (caption + comments combined)
+    cut: Hook in first second, clean loop
+    safe_zone: {top: 220, bottom: 420, left: 60, right: 140}
+  facebook_reels:
+    label: Facebook Reels
+    format: "9:16"
+    caption_max_chars: 2200
+    hashtags: {min: 3, max: 5}
+    cut: Slightly slower, clear product shots
+    link_in_first_comment: true
+    safe_zone: {top: 200, bottom: 400, left: 60, right: 140}
+  tiktok:
+    label: TikTok
+    format: "9:16"
+    caption_max_chars: 4000
+    hashtags: {min: 3, max: 5}
+    cut: Fastest cut, on-screen text
+    safe_zone: {top: 160, bottom: 480, left: 60, right: 160}
+  youtube_shorts:
+    label: YouTube Shorts
+    format: "9:16"
+    title_max_chars: 100
+    caption_max_chars: 5000
+    hashtags: {min: 2, max: 3}
+    cut: Clear title card, no cut-off ending
+    safe_zone: {top: 140, bottom: 400, left: 60, right: 160}
+  threads:
+    label: Threads
+    format: "9:16"
+    caption_max_chars: 500
+    hashtags: {min: 0, max: 1}        # Threads allows one topic tag
+    must_end_with_question: true
+    safe_zone: {top: 0, bottom: 0, left: 0, right: 0}
+  facebook_feed:
+    label: Facebook feed
+    format: "4:5"
+    caption_max_chars: 63206
+    hashtags: {min: 3, max: 5}
+    safe_zone: {top: 0, bottom: 0, left: 0, right: 0}
+
+edit_styles:
+  hook_first:
+    label: Hook-first reel
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 4.0
+  product_showcase:
+    label: Product showcase
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 2.5
+  cinematic:
+    label: Cinematic
+    hook_first: true           # only when someone speaks; scenery opens on the first shot
+    cut_silence: true          # never applied to no-speech b-roll
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 2.0   # ~1 shot per beat of slow cinematic music (Pia's reference: 61 BPM, cut ~every 1s)
+    beat_sync: true            # with licensed music: shot lengths snap to the track's beat
+    transition: crossfade      # soft dissolves between shots (free engine)
+    transition_seconds: 0.35
+    transition_every: 2        # not on every cut: a clean cut between good shots looks more expensive
+    push_in: true              # slow, eased camera push-in on every shot
+    hold_first: 2.0            # let the opening shot breathe
+    hold_last: 2.5             # let the hero shot stay on screen
+    slowmo: true               # half-speed hero shot, only from 50fps+ clips without speech
+  dynamic:
+    label: Dynamic
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 1.2   # fast, energetic
+    beat_sync: true
+    transition: whip           # quick directional smear between some shots
+    transition_seconds: 0.18
+    transition_every: 3
+    push_in: false
+    hold_last: 1.5
+    slowmo: true               # speed-ramp feel: one slowed hero beat (50fps+ clips only)
+  aesthetic:
+    label: Aesthetic
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 3.0   # soft, atmospheric, long shots
+    beat_sync: true
+    transition: crossfade
+    transition_seconds: 0.6
+    transition_every: 1
+    push_in: true
+    hold_first: 2.5
+    hold_last: 3.0
+    slowmo: true
+    soft_look: true            # lifted blacks, gentle contrast, light glow
+  talking_head:
+    label: Talking-head clean-up
+    hook_first: false
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: null
+
+# Editing pace: plain-word control over how calm or fast the edit feels.
+# Applied on top of the chosen style ("style" = keep the style's own pacing).
+pacing:
+  very_slow:                   # long, atmospheric shots
+    min_segment_seconds: 4.5
+    transition: crossfade
+    transition_seconds: 0.8
+    transition_every: 1
+    hold_first: 3.0
+    hold_last: 3.5
+  smooth:                      # "too jumpy" fix: longer shots, soft dissolves, held open/close
+    min_segment_seconds: 3.0
+    transition: crossfade
+    transition_seconds: 0.5
+    transition_every: 1
+    hold_first: 2.0
+    hold_last: 2.5
+  balanced: {}                 # the style as designed
+  dynamic:                     # short clips, energetic
+    max_segment_seconds: 1.8
+    transition_every: 3
+    hold_first: 0
+    hold_last: 1.5
+  fast:                        # rapid cuts on the beat, mostly hard cuts
+    max_segment_seconds: 1.0
+    beat_sync: true
+    transition: cut
+    hold_first: 0
+    hold_last: 1.2
+  snappy:                      # (older name) quick cuts with an occasional whip
+    max_segment_seconds: 1.5
+    transition: whip
+    transition_seconds: 0.15
+    transition_every: 3
+    hold_first: 0
+    hold_last: 1.5
+    push_in: false
+
+# Motion style: how the camera seems to move inside each shot ("style" = the style's own).
+motion:
+  smooth_cinematic: {label: Smooth cinematic, push_in: true, zoom: 0.06, slowmo: false}
+  dynamic_movement: {label: Dynamic movement, push_in: true, zoom: 0.10, slowmo: true, push_out_every: 2}
+  luxury_slowmo:    {label: Luxury slow motion, push_in: true, zoom: 0.04, slowmo: true, slowmo_shots: 2}
+  cinematic_travel: {label: Cinematic travel, push_in: true, zoom: 0.05, slowmo: false, drift: true}
+  fashion_film:     {label: Fashion film, push_in: true, zoom: 0.08, slowmo: true}
+  natural_lifestyle: {label: Natural lifestyle, push_in: true, zoom: 0.03, slowmo: false}
+  static_product:   {label: Static product, push_in: false, zoom: 0.0, slowmo: false}
+
+# Zoom intensity scales the motion style's push-in.
+zoom_intensity: {none: 0.0, subtle: 0.6, moderate: 1.0, strong: 1.6}
+
+# Transition style + intensity ("style" = the style's own). Intensity decides how
+# often and how long: subtle = a soft one every 3rd cut, strong = every cut.
+transitions:
+  clean_cuts:     {label: Clean cuts, transition: cut}
+  cross_dissolve: {label: Cross dissolve, transition: crossfade}
+  smooth_motion:  {label: Smooth motion, transition: slide}
+  whip:           {label: Whip, transition: whip}
+  speed_ramp:     {label: Speed-ramp, transition: zoom}
+  minimal:        {label: Minimal, transition: crossfade, story_only: true}   # only between story parts
+transition_intensity:
+  none:     {every: 0, seconds: 0}
+  subtle:   {every: 3, seconds: 0.3}
+  moderate: {every: 2, seconds: 0.45}
+  strong:   {every: 1, seconds: 0.6}
+
+cut:
+  silence_db: -35          # silencedetect noise floor
+  min_silence: 0.45        # seconds of quiet before we cut it
+  pad: 0.12                # keep this much air around speech
+  min_segment: 0.5         # drop keep-ranges shorter than this
+  hook_seconds: 3.0
+  length_tolerance: 0.10   # total within ±10% of target

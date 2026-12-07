@@ -1,0 +1,76 @@
+# YANI Garden Café (yani) — Flow brand config. Secrets never go here.
+# sheet_id can also come from env FLOW_SHEET_ID_YANI.
+# end_card.cta: [ASK PIA] — runs with an end card fail until this is set.
+# grade.preset name is a placeholder until Pia confirms (preset_confirmed: false).
+id: yani
+name: YANI Garden Café
+what: Café, Amadeo
+voice: Tagalog-forward · cozy
+hook: Food + ambiance
+default_slot: Wed · Lifestyle
+# Editing identity: Sensory café: warm, natural, ASMR + POV
+default_style: aesthetic
+default_grade: look
+default_pacing: smooth
+default_motion: natural_lifestyle
+default_transition: cross_dissolve
+default_transition_intensity: subtle
+# Sound design defaults (volumes 0-150, 100 = normal)
+sound: {ambience: garden, ambience_volume: 30, asmr: true, music_volume: 45}
+look: garden_warm
+accent: '#E0A96D'
+grade:
+  preset: Cozy warm
+  preset_confirmed: false
+  lut: grade.cube
+end_card:
+  cta: null
+  template: null
+  seconds: 2.5
+  background: '#E0A96D'
+  text_color: '#111111'
+logo: logo.png
+caption_style:
+  font: Inter
+  size: 64
+  color: '#FFFFFF'
+  outline_color: '#000000'
+  outline: 4
+  bold: true
+  position: lower_third
+music_dir: music
+sheet_id: null
+metricool_brand_id: null
+platforms:
+  instagram_reels: true
+  facebook_reels: true
+  tiktok: true
+  youtube_shorts: false
+  threads: true
+  facebook_feed: true
+hook_keywords:
+- kape
+- coffee
+- masarap
+- sarap
+- garden
+- amadeo
+- bago
+- new
+- menu
+- presyo
+- price
+- tambay
+- merienda
+filler_words:
+- um
+- uh
+- uhm
+- umm
+- ah
+- ahh
+- eh
+- erm
+- hmm
+- ano
+- ay

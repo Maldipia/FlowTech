@@ -1,0 +1,45 @@
+# Luntian Log Cabin post copy — English/Taglish, lifestyle. Hook = nature escape + value.
+post_time: "18:00"
+timezone: Asia/Manila
+slots:
+  product:
+    hooks:
+      - "Your cabin in the cool Tagaytay air is waiting. 🌲"
+      - "Log cabin, fog, and zero stress. 🌲"
+    body:
+      - "Private, cozy, and surrounded by green."
+      - "Sulit na escape, hindi na kailangang lumayo."
+    cta: "Message us to check available dates."
+    question: "Who would you bring here?"
+  lifestyle:
+    hooks:
+      - "Slow mornings hit different here. 🌿"
+      - "Coffee, cold air, log cabin. That's the plan."
+    body:
+      - "Unplug, breathe, and actually rest."
+      - "Just a short drive to a whole different pace."
+    cta: "DM us to book your weekend escape."
+    question: "Ano ang perfect slow morning mo?"
+  promo:
+    hooks:
+      - "Weekday escape, better rate. 🌲"
+      - "Nature escape na sulit. Book na!"
+    body:
+      - "Limited dates on our special rate."
+      - "Cozy cabin, Tagaytay air, sulit na presyo."
+    cta: "Message us now to lock your dates."
+    question: "Weekday or weekend getaway ka ba?"
+  community:
+    hooks:
+      - "Thank you for staying with us! 🌲"
+      - "Another cozy stay, another happy guest. 💚"
+    body:
+      - "Your stories make Luntian feel like home."
+      - "Tag us in your cabin photos!"
+    cta: "Share your Luntian moment and tag us."
+    question: "What was your favorite part of the stay?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
+hashtags:
+  core: ["#LuntianLogCabin", "#TagaytayStaycation", "#NatureEscape"]
+  pool: ["#TagaytayPH", "#LogCabinPH", "#StaycationPH", "#WeekendGetaway", "#CoolClimatePH", "#SlowLiving", "#CaviteTravel"]
+youtube_title: "{hook} | Luntian Log Cabin"

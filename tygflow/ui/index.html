@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TYG Flow</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--bg:#0F1115;--panel:#16181D;--panel2:#14161B;--chip:#1A1D23;--line:#2A2E36;--ink:#E8E9EC;--mute:#9BA1AB;--soft:#C9CCD2;--accent:#FF8A3D}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif}
+a{color:var(--mute)}a:hover{color:var(--ink)}
+button,input{font-family:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:32px 24px;display:flex;flex-direction:column;gap:24px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}
+.brandmark{display:flex;align-items:center;gap:12px}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--accent);display:flex;align-items:center;justify-content:center}
+h1{margin:0;font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;letter-spacing:-.01em}
+.sub{font-size:13px;color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:13px;padding:8px 12px;border-radius:999px;background:var(--chip);border:1px solid var(--line);display:flex;align-items:center;gap:8px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:50%}
+.bar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.bar code{font-family:'Space Grotesk',monospace;font-size:17px;color:var(--accent)}
+.bar .say{font-size:17px}
+.folder{display:flex;flex:1 1 420px;gap:8px;align-items:center;min-width:0}
+.folder input{flex:1;min-width:0;min-height:44px;background:#1F2229;border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:0 12px;font-size:14px}
+.folder input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.info{font-size:13px;color:var(--mute);padding:8px 12px;background:#1F2229;border-radius:8px;white-space:nowrap}
+.cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.left{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:22px}
+section{display:flex;flex-direction:column;gap:10px}
+h2{margin:0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.box{gap:14px;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:18px}
+.box>.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.box h2{color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.grid2t{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{min-height:44px;padding:10px 14px;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;text-align:left;background:var(--chip);color:var(--ink);border:1px solid var(--line)}
+.opt[aria-pressed="true"]{background:var(--accent);color:#0F1115;border-color:var(--accent)}
+.opt:disabled{cursor:not-allowed;opacity:.45}
+.opt .t{display:block;font-weight:600;font-size:15px}.opt .d{display:block;font-size:12px;opacity:.8;margin-top:2px}
+.tog{min-height:44px;padding:12px 14px;border-radius:12px;cursor:pointer;text-align:left;background:#16181D;color:var(--mute);border:1px dashed var(--line)}
+.tog[aria-pressed="true"]{background:#1F2229;color:var(--ink);border:1px solid var(--accent)}
+.tog:disabled{cursor:not-allowed;opacity:.5}
+.tog.auto{cursor:default}.tog.auto:disabled{opacity:1}
+.tog .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tog .l{font-weight:600;font-size:14px}.tog .m{font-size:11px;font-weight:700;letter-spacing:.04em}
+.tog .d{display:block;font-size:12px;line-height:1.4;opacity:.85;margin-top:4px}
+.soon{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.plat{padding:12px 14px;border-radius:12px;background:#16181D;border:1px dashed var(--line);color:var(--mute);font-size:12px;line-height:1.45}
+.plat b{display:block;color:var(--soft);font-size:14px;margin-bottom:6px}
+.slider{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:10px;font-size:13px}
+.slider input{width:100%;accent-color:var(--accent)}
+.sliders{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;margin-top:10px}
+.note{margin:0;font-size:12px;line-height:1.5;color:var(--mute)}
+aside{flex:1 1 320px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px;position:sticky;top:16px}
+aside .ttl{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+aside h3{margin:0;font-family:'Space Grotesk',sans-serif;font-size:20px}
+.slot{font-size:12px;color:#0F1115;background:var(--accent);padding:4px 8px;border-radius:6px;font-weight:600}
+dl{margin:0;display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px 12px;font-size:14px}
+dt{color:var(--mute)}dd{margin:0}
+.sep{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.cap{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+ol{margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--soft)}
+.go{min-height:52px;border:0;border-radius:12px;background:var(--accent);color:#0F1115;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.ghost{min-height:44px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+.go:disabled,.ghost:disabled{opacity:.5;cursor:not-allowed}
+.small{font-size:12px;color:var(--mute);text-align:center}
+.warn{font-size:13px;line-height:1.5;color:#FFD27A}
+.err{font-size:14px;line-height:1.5;color:#FF9A9A;background:#2A1416;border:1px solid #5A2228;border-radius:10px;padding:12px}
+.steps li.done{color:var(--mute)}
+.steps li.now{color:var(--ink);font-weight:600}
+.result{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.result video{width:270px;max-width:100%;aspect-ratio:9/16;background:#000;border-radius:12px;border:1px solid var(--line)}
+.stats{flex:1 1 280px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpi{background:#1F2229;border-radius:10px;padding:12px}
+.kpi b{display:block;font-family:'Space Grotesk',sans-serif;font-size:24px}
+.kpi span{font-size:12px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mute);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
+.tablewrap{overflow-x:auto}
+.ok{color:#4ADE80}.bad{color:#FF9A9A}.dry{color:var(--mute)}
+.hidden{display:none!important}
+pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5;background:#1F2229;border-radius:10px;padding:12px;margin:0;max-height:260px;overflow:auto}
+@media (max-width:640px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.grid2t{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}aside{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brandmark">
+    <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F1115" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg></div>
+    <h1>TYG Flow</h1><span class="sub">Edit setup <span id="ver"></span></span>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+
+<div class="bar">
+  <code>/flow</code><span class="say">edit my clips for <strong id="brandSay">…</strong></span>
+  <div class="folder">
+    <label for="clips" class="sub">Clip folder</label>
+    <input id="clips" type="text" spellcheck="false" autocomplete="off">
+    <button class="ghost" id="pick" type="button">Choose…</button>
+  </div>
+  <span class="info" id="folderInfo">…</span>
+</div>
+
+<div class="cols">
+<div class="left">
+
+  <section><h2>1 · Brand</h2><div class="grid3" id="brands"></div></section>
+  <section class="box">
+    <div class="head"><h2>AI Creative Director</h2><span class="sub" id="dirSource"></span></div>
+    <textarea id="dirText" rows="3" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;background:var(--chip);color:var(--ink);border:1px solid var(--line);font:inherit;resize:vertical"
+      placeholder="Tell TYG what you want, e.g. Make this look like a luxury cinematic commercial. Smooth, not jumpy. Warm lighting, elegant transitions, a slow-motion reveal and premium sound. Keep the product details true."></textarea>
+    <div class="row" style="margin-top:10px"><button class="go" id="dirGo" type="button" style="min-height:44px;padding:0 16px">Plan my edit</button></div>
+    <div id="dirOut"></div>
+  </section>
+  <section><h2>2 · Edit style</h2><div class="row" id="styles"></div><span class="note" id="styleNote"></span></section>
+  <section><h2>Editing pace</h2><div class="row" id="pacing"></div><span class="note" id="pacingNote"></span></section>
+  <section><h2>Motion style</h2><div class="row" id="motions"></div>
+    <div class="row" id="zooms" style="margin-top:8px"></div><span class="note" id="motionNote"></span></section>
+  <section><h2>Transitions</h2><div class="row" id="transitions"></div>
+    <div class="row" id="intensities" style="margin-top:8px"></div><span class="note" id="transitionNote"></span></section>
+  <section><h2>3 · Color grade</h2><div class="row" id="grades"></div>
+    <div class="row" id="presets" style="margin-top:8px"></div><span class="note" id="gradeNote"></span>
+    <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">Fine-tune colour (exposure, contrast, temperature…)</summary>
+      <div class="row" id="protect" style="margin-top:10px"></div><div class="sliders" id="sliders"></div></details></section>
+  <div class="grid2">
+    <section><h2>4 · Format</h2><div class="row" id="formats"></div></section>
+    <section><h2>5 · Length</h2><div class="row" id="lengths"></div></section>
+    <section><h2>6 · Captions</h2><div class="row" id="caps"></div></section>
+    <section><h2>7 · After render</h2><div class="row" id="dests"></div><span class="note" id="destNote"></span></section>
+    <section><h2>Post slot</h2><div class="row" id="slots"></div></section>
+    <section><h2>Music &amp; intro</h2><div class="row" id="extras"></div><span class="note" id="extrasNote"></span></section>
+  </div>
+
+  <section class="box">
+    <div class="head"><h2>Audio &amp; sound design</h2><span class="sub">All sounds are TYG-owned, safe to post</span></div>
+    <div class="grid2t" id="soundToggles"></div>
+    <div style="margin-top:12px"><span class="sub">Ambience</span><div class="row" id="ambiences" style="margin-top:8px"></div></div>
+    <div class="sliders" id="volumes" style="margin-top:12px"></div>
+    <div class="folder" style="flex:none;margin-top:12px"><label for="vo" class="sub">Voice-over</label>
+      <input id="vo" type="text" spellcheck="false" autocomplete="off" placeholder="Optional: your recorded voice-over (.m4a, .mp3, .wav)">
+      <button class="ghost" id="voPick" type="button">Choose…</button></div>
+    <p class="note" id="soundNote"></p>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>8 · Advanced</h2><span class="sub">Tap to turn on or off</span></div>
+    <div class="grid2t" id="advanced"></div>
+    <div class="grid2">
+      <div><span class="sub">Start the edit</span><div class="row" id="triggers" style="margin-top:8px"></div><span class="note" id="watchNote"></span></div>
+    </div>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>All brands at once</h2><span class="sub">One folder per brand inside: sb, tgb, mhc, yani, luntian, aster</span></div>
+    <div class="folder" style="flex:none"><label for="batchRoot" class="sub">Batch folder</label>
+      <input id="batchRoot" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. /Users/admin/Movies/Reels this week">
+      <button class="ghost" id="batchPick" type="button">Choose…</button>
+      <button class="go" id="batchGo" type="button" style="min-height:44px;padding:0 16px">Make all brands</button></div>
+    <div class="row" id="batchMode" style="margin-top:10px"></div>
+    <p class="note">Each brand only reads its own folder and gets its own caption, end card and log. Brands without clips are skipped.</p>
+    <div id="batchOut"></div>
+  </section>
+
+
+  <section class="box hidden" id="resultBox" aria-live="polite">
+    <div class="head"><h2 id="resultTitle">Result</h2><span class="sub" id="resultRun"></span></div>
+    <div id="resultBody"></div>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>Post queue</h2><span class="sub">Posted by each brand's own n8n flow · Mon product · Wed lifestyle · Fri promo · Sun community</span></div>
+    <div class="tablewrap"><table><thead><tr><th>Goes live</th><th>Brand</th><th>Slot</th><th>Status</th><th>Run</th></tr></thead><tbody id="queue"></tbody></table></div>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>Run history</h2><span class="sub">Every run is logged, success or fail</span></div>
+    <div class="tablewrap"><table><thead><tr><th>When</th><th>Brand</th><th>Status</th><th>Length</th><th>Hook</th><th></th></tr></thead><tbody id="hist"></tbody></table></div>
+  </section>
+</div>
+
+<aside>
+  <div class="ttl"><h3 id="presetTitle">…</h3><span class="slot" id="slot"></span></div>
+  <dl>
+    <dt>Voice</dt><dd id="voice"></dd>
+    <dt>Hook</dt><dd id="hook"></dd>
+    <dt>Grade</dt><dd id="gradeLabel"></dd>
+    <dt>Output</dt><dd id="outLabel"></dd>
+    <dt>End card</dt><dd id="cta"></dd>
+  </dl>
+  <div class="sep" id="ecRow"></div>
+  <div class="sep"><span class="cap">Editor</span><div class="row" id="engines"></div><span class="note" id="engineNote"></span></div>
+  <div class="sep">
+    <span class="cap" id="stepsCap">What happens</span>
+    <ol class="steps" id="steps"></ol>
+  </div>
+  <button class="go" id="go" type="button"><span id="goLabel">Edit the video</span>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </button>
+  <button class="ghost" id="dry" type="button">Preview the plan only</button>
+  <span class="small" id="goNote">Saved to the runs folder on your Mac. Nothing is posted.</span>
+</aside>
+</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', length: 30, captions: true,
+  end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg', music: false, intro: false,
+  slot: null, queue_post: false, letterbox: false, pacing: 'style', stabilize: false, brand_defaults: true,
+  motion: 'style', zoom: 'style', transition: 'style', transition_intensity: 'style', color_preset: null, adjust: {}, protect_colors: true,
+  sound: {} };
+let DATA = null, JOB = null, POLL = null, PREV_STYLE = null;
+const MOVING = ['cinematic', 'dynamic', 'aesthetic'];   // styles cut to the music's beat
+const STYLE_NOTES = {
+  hook_first: 'Opens on the strongest 3 seconds, then clean cuts. Good for talking and selling.',
+  product_showcase: 'Quick product shots, clear and practical. Good for demos and problem → solution.',
+  cinematic: 'Calm 2-beat shots, eased push-ins, a dissolve on every other cut, held opening and hero shot.',
+  dynamic: 'Fast, energetic cuts on the beat with a quick whip between some shots. Good for outfits and drops.',
+  aesthetic: 'Soft and atmospheric: long shots, gentle dissolves, lifted blacks and a light glow.',
+  talking_head: 'Keeps the speaker, removes dead air, retakes and filler words.' };
+const PACING_NOTES = {
+  very_slow: 'Long, atmospheric shots of 4–5s with slow dissolves. For stays, scenery and mood pieces.',
+  smooth: 'Fixes "too jumpy": shots of 3s or more, a soft dissolve on every cut, the opening and final shots held.',
+  balanced: 'The style exactly as designed.',
+  dynamic: 'Short 1–2s clips, energetic, a transition only now and then.',
+  fast: 'Rapid 1s cuts on the music beat, clean hard cuts.',
+  snappy: 'Quick 1–1.5s shots, mostly hard cuts with an occasional whip.',
+  style: 'The style exactly as designed.' };
+const MOTION_NOTES = {
+  style: "Uses the edit style's own camera movement.",
+  smooth_cinematic: 'Slow, eased push-in on every shot.', dynamic_movement: 'Stronger pushes in and out, one slowed hero beat (60fps clips).',
+  luxury_slowmo: 'Gentle push-ins and up to two slow-motion reveals (60fps clips).', cinematic_travel: 'Slow sideways drift with a gentle push, like a walkthrough.',
+  fashion_film: 'Confident push-ins with a slow-motion beat (60fps clips).', natural_lifestyle: 'Barely-there movement, natural and calm.',
+  static_product: 'No camera movement: the product stays still and sharp.' };
+const TRANSITION_NOTES = {
+  style: "Uses the edit style's own transitions.", clean_cuts: 'Straight cuts only. Often the most expensive-looking choice.',
+  cross_dissolve: 'One shot gently blends into the next.', smooth_motion: 'The next shot glides in.',
+  whip: 'A quick sideways smear between shots. Energetic.', speed_ramp: 'A quick zoom-through into the next shot.',
+  minimal: 'Only between story parts (hook → reveal → desire → proof → CTA). Clean cuts everywhere else.' };
+const INTENSITY_LABEL = { style: "Style's own", none: 'None', subtle: 'Subtle', moderate: 'Moderate', strong: 'Strong' };
+const ADJ_LABEL = { exposure: 'Exposure', contrast: 'Contrast', saturation: 'Saturation', temperature: 'Temperature',
+  highlights: 'Highlights', shadows: 'Shadows', vignette: 'Vignette', grain: 'Film grain' };
+const VOL_LABEL = { music_volume: 'Music', clip_volume: 'Clip sound', ambience_volume: 'Ambience', voiceover_volume: 'Voice-over' };
+function buildVolumes() {
+  $('volumes').replaceChildren(...Object.keys(VOL_LABEL).map((k) => {
+    const v = el('span', { class: 'sub', text: String(S.sound[k] ?? 0) });
+    const r = el('input', { type: 'range', min: 0, max: 150, step: 5, value: S.sound[k] ?? 0, 'aria-label': VOL_LABEL[k] + ' volume' });
+    r.addEventListener('input', () => { S.sound[k] = +r.value; v.textContent = r.value; });
+    return el('label', { class: 'slider' }, el('span', { text: VOL_LABEL[k] }), r, v);
+  }));
+  $('vo').value = S.sound.voiceover || '';
+}
+function buildSliders() {
+  $('sliders').replaceChildren(...DATA.adjustments.map((k) => {
+    const v = el('span', { class: 'sub', text: String(S.adjust[k] || 0) });
+    const r = el('input', { type: 'range', min: (k === 'vignette' || k === 'grain') ? 0 : -100, max: 100, step: 5, value: S.adjust[k] || 0, 'aria-label': ADJ_LABEL[k] });
+    r.addEventListener('input', () => { const n = +r.value; if (n) S.adjust[k] = n; else delete S.adjust[k]; v.textContent = String(n); });
+    return el('label', { class: 'slider' }, el('span', { text: ADJ_LABEL[k] }), r, v);
+  }));
+}
+function applyBrand(x) {
+  DIRECTED = false; S.brand = x.id; S.end_card = !!x.cta; S.slot = x.slot_id; S.style = x.default_style; S.grade = x.default_grade;
+  S.pacing = x.default_pacing || 'style'; S.letterbox = x.default_style === 'cinematic';
+  S.motion = x.default_motion || 'style'; S.transition = x.default_transition || 'style';
+  S.transition_intensity = x.default_transition_intensity || 'style'; S.color_preset = null; S.adjust = {};
+  S.sound = Object.assign({}, x.default_sound || {});
+  if (DATA && $('sliders')) { buildSliders(); buildVolumes(); }
+  S.music = MOVING.includes(x.default_style) && !!x.music; PREV_STYLE = S.style;
+  if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural';
+}
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'on') e.addEventListener('click', v);
+    else if (k === 'text') e.textContent = v;
+    else if (v === false || v == null) continue;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+const brand = () => DATA.brands.find((b) => b.id === S.brand);
+const fmtSec = (s) => { s = Math.round(+s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function opts(id, list, key) {
+  $(id).replaceChildren(...list.map((o) => el('button', {
+    type: 'button', class: 'opt', 'aria-pressed': String(S[key] === o.id), disabled: o.off || false,
+    title: o.off ? o.why || 'Coming soon' : null,
+    on: () => { S[key] = o.id; render(); } }, o.label)));
+}
+
+function render() {
+  const b = brand();
+  document.documentElement.style.setProperty('--accent', b.accent);
+  $('brandSay').textContent = b.name;
+  $('brands').replaceChildren(...DATA.brands.map((x) => el('button', {
+    type: 'button', class: 'opt', 'aria-pressed': String(x.id === S.brand), style: 'width:100%',
+    on: () => { applyBrand(x); render(); } },
+    el('span', { class: 't', text: x.name }), el('span', { class: 'd', text: x.what }))));
+  opts('styles', [{ id: 'hook_first', label: 'Hook-first reel' }, { id: 'product_showcase', label: 'Product showcase' }, { id: 'cinematic', label: 'Cinematic' }, { id: 'dynamic', label: 'Dynamic' }, { id: 'aesthetic', label: 'Aesthetic' }, { id: 'talking_head', label: 'Talking-head clean-up' }], 'style');
+  $('styleNote').textContent = (b.identity ? b.name + ': ' + b.identity + '. ' : '') + (STYLE_NOTES[S.style] || '');
+  opts('pacing', [{ id: 'very_slow', label: 'Very slow' }, { id: 'smooth', label: 'Smooth' }, { id: 'balanced', label: 'Balanced' }, { id: 'dynamic', label: 'Dynamic' }, { id: 'fast', label: 'Fast' }], 'pacing');
+  $('pacingNote').textContent = PACING_NOTES[S.pacing] || '';
+  opts('motions', [{ id: 'style', label: "Style's own" }, ...Object.entries(DATA.motions).map(([id, label]) => ({ id, label }))], 'motion');
+  opts('zooms', ['style', 'none', 'subtle', 'moderate', 'strong'].map((id) => ({ id, label: (id === 'style' ? 'Zoom: ' : '') + INTENSITY_LABEL[id] })), 'zoom');
+  $('motionNote').textContent = MOTION_NOTES[S.motion] || '';
+  opts('transitions', [{ id: 'style', label: "Style's own" }, ...Object.entries(DATA.transitions).map(([id, label]) => ({ id, label }))], 'transition');
+  opts('intensities', ['style', 'none', 'subtle', 'moderate', 'strong'].map((id) => ({ id, label: (id === 'style' ? 'Intensity: ' : '') + INTENSITY_LABEL[id] })), 'transition_intensity');
+  $('transitionNote').textContent = (TRANSITION_NOTES[S.transition] || '') + (S.transition_intensity === 'subtle' ? ' Subtle: a short one on every 3rd cut.' : S.transition_intensity === 'strong' ? ' Strong: on every cut.' : '');
+  opts('grades', [{ id: 'leave', label: 'Leave it' }, { id: 'natural', label: 'Natural' },
+    { id: 'look', label: (b.look_label || 'Brand') + ' look', off: !b.look, why: 'Set look: in brands/' + b.id + '/brand.yaml' },
+    { id: 'cinematic', label: 'Cinematic film look' },
+    { id: 'brand', label: 'Custom LUT', off: !b.has_lut, why: 'Add brands/' + b.id + '/grade.cube first' }], 'grade');
+  const showPresets = S.grade === 'look' || S.grade === 'cinematic';
+  $('presets').style.display = showPresets ? '' : 'none';
+  if (showPresets) opts('presets', [{ id: null, label: (b.look_label || 'Brand') + ' (brand)' }, ...Object.entries(DATA.presets).map(([id, label]) => ({ id, label }))], 'color_preset');
+  $('protect').replaceChildren(
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.protect_colors), on: () => { S.protect_colors = !S.protect_colors; render(); } }, 'Keep product colours true'),
+    el('button', { type: 'button', class: 'opt', on: () => { S.adjust = {}; buildSliders(); } }, 'Reset sliders'));
+  $('gradeNote').textContent = (S.color_preset ? 'Preset: ' + DATA.presets[S.color_preset] + '. ' : '') + (S.grade === 'look' ? 'Evens out the clips, then the ' + b.name + ' look: ' + (b.look_label || '') + '.'
+    : S.grade === 'cinematic' ? 'Even colour, the ' + (b.look_label ? b.look_label + ' look' : 'film colour') + ', then vignette and fine grain.'
+    : S.grade === 'brand' ? 'Your own LUT file.' : '') + (S.protect_colors ? ' Product colours are protected.' : '');
+  opts('formats', [{ id: '9:16', label: '9:16' }, { id: '4:5', label: '4:5' }, { id: '1:1', label: '1:1' }, { id: '16:9', label: '16:9' }], 'format');
+  opts('lengths', DATA.lengths.map((n) => ({ id: n, label: n + 's' })), 'length');
+  opts('caps', [{ id: true, label: 'On · brand style' }, { id: false, label: 'Off' }], 'captions');
+  if (!b.has_n8n) S.queue_post = false;
+  if (S.style !== PREV_STYLE) { if (MOVING.includes(S.style) && b.music) S.music = true; PREV_STYLE = S.style; }
+  if (!b.music) S.music = false;
+  if (!b.has_intro) S.intro = false;
+  opts('dests', [{ id: false, label: 'Export + caption' },
+    { id: true, label: 'Auto-post (queue)', off: !b.has_n8n, why: 'Set up this brand\'s n8n flow first (n8n/README.md)' }], 'queue_post');
+  $('destNote').textContent = S.queue_post ? 'Uploads the reel and caption to ' + b.name + '\'s n8n flow; it goes live on the next free ' + (S.slot || b.slot_id) + ' slot.'
+    : 'You get the reel plus a ready caption. You can still queue it from the result.';
+  opts('slots', [{ id: 'product', label: 'Mon · Product' }, { id: 'lifestyle', label: 'Wed · Lifestyle' },
+    { id: 'promo', label: 'Fri · Promo' }, { id: 'community', label: 'Sun · Community' }].map((o) => Object.assign(o, { id: o.id })), 'slot');
+  if (!S.slot) { S.slot = b.slot_id; return render(); }
+  $('extras').replaceChildren(
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.music), disabled: !b.music,
+      title: b.music ? null : 'Add licensed tracks + licenses.yaml in brands/' + b.id + '/music/', on: () => { S.music = !S.music; render(); } },
+      'Licensed music' + (b.music ? ' (' + b.music + ')' : '')),
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.intro), disabled: !b.has_intro,
+      title: b.has_intro ? null : 'Add brands/' + b.id + '/intro.mp4 (under 3s)', on: () => { S.intro = !S.intro; render(); } }, 'Brand intro'));
+  $('extrasNote').textContent = (!b.music ? 'No licensed tracks yet for ' + b.name + '. ' : '') +
+    ((b.music_problems || []).length ? b.music_problems.length + ' track(s) skipped: no licence entry. ' : '') +
+    (!b.has_intro ? 'No intro clip yet.' : '');
+
+  const A = [
+    { k: 'auto_hook', l: 'Auto-hook finder', d: 'Opens on the strongest 3 seconds: price, reveal or reaction.' },
+    { k: 'cut_silence', l: 'Silence & retake cut', d: 'Drops dead air, repeated takes and filler words.' },
+    { k: null, l: 'Shot color match', d: 'Included in the Natural, brand look and Cinematic grades: evens out clips from different phones.', on: ['natural', 'look', 'cinematic'].includes(S.grade) },
+    { k: 'letterbox', l: 'Cinema bars', d: 'Thin black bars top and bottom for a film feel.' },
+    { k: 'beat', l: 'Beat sync', d: b.music ? 'Cuts land on the music beat. Tap to switch (turns Licensed music on, and Cinematic if the style has no beat).' : 'Needs a music track for this brand (close Flow and double-click Flow.command to get the bundled ones).', on: MOVING.includes(S.style) && S.music, off: !b.music,
+      tap: () => { if (MOVING.includes(S.style) && S.music) { S.music = false; } else { S.music = true; if (!MOVING.includes(S.style)) { S.style = 'cinematic'; PREV_STYLE = S.style; } } render(); } },
+    { k: 'stabilize', l: 'Steady shots', d: 'Smooths shaky handheld clips (crops the edges slightly).' },
+    { k: null, l: 'Slow motion', d: 'Automatic with Cinematic, Dynamic and Aesthetic styles: one hero shot at half speed, only from clips filmed at 60fps (no choppy slow-mo).', on: MOVING.includes(S.style) }];
+  $('advanced').replaceChildren(...A.map((a) => {
+    const pressed = a.tap ? !!a.on : a.k ? S[a.k] : !!a.on;
+    const auto = !a.k && !a.tap;   // follows the style / grade by itself: shown plainly, not greyed out
+    return el('button', { type: 'button', class: 'tog' + (auto ? ' auto' : ''), 'aria-pressed': String(pressed), disabled: auto || !!a.off,
+      title: auto ? 'Automatic: follows the edit style and grade you picked' : null,
+      on: a.tap || (a.k ? () => { S[a.k] = !S[a.k]; render(); } : null) },
+      el('span', { class: 'top' }, el('span', { class: 'l', text: a.l }), el('span', { class: 'm', text: auto ? (pressed ? 'AUTO ON' : 'AUTO OFF') : (pressed ? 'ON' : 'OFF') })),
+      el('span', { class: 'd', text: a.d }));
+  }));
+  const SD = S.sound;
+  const T = [
+    { k: 'whoosh', l: 'Whoosh on transitions', d: 'A soft swoosh on each transition (or where the story moves on).' },
+    { k: 'impact', l: 'Impact on the reveal', d: 'A deep hit when the product is revealed.' },
+    { k: 'asmr', l: 'ASMR clip sound', d: 'Cleaner, closer, crisper pours, sizzles and textures from your clips.' },
+    { k: 'ducking', l: 'Music ducking', d: 'Music dips under talking and voice-over.' }];
+  $('soundToggles').replaceChildren(...T.map((a) => el('button', { type: 'button', class: 'tog', 'aria-pressed': String(!!SD[a.k]),
+    on: () => { SD[a.k] = !SD[a.k]; render(); } },
+    el('span', { class: 'top' }, el('span', { class: 'l', text: a.l }), el('span', { class: 'm', text: SD[a.k] ? 'ON' : 'OFF' })),
+    el('span', { class: 'd', text: a.d }))));
+  $('ambiences').replaceChildren(...[null, ...DATA.ambiences].map((id) => el('button', { type: 'button', class: 'opt',
+    'aria-pressed': String((SD.ambience || null) === id), on: () => { SD.ambience = id; render(); } },
+    id ? { garden: 'Garden birds', cafe: 'Café', rain: 'Rain', wind: 'Wind' }[id] : 'None')));
+  $('soundNote').textContent = (S.music ? '' : 'Music is off (turn on Licensed music above). ') +
+    'Brand sound presets load when you pick a brand; anything you change wins.';
+  if ($('goLabel')) $('goLabel').textContent = DIRECTED ? 'Approve & edit the video' : 'Edit the video';
+  $('batchMode').replaceChildren(
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.brand_defaults), on: () => { S.brand_defaults = true; render(); } }, "Each brand's own style"),
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!S.brand_defaults), on: () => { S.brand_defaults = false; render(); } }, 'Use the options above'));
+  const W = DATA.watch || {};
+  $('triggers').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!W.on), on: () => W.on && watch(false) }, 'When I click Edit'),
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!!W.on), on: () => !W.on && watch(true) }, 'Watch Drive folder'));
+  $('watchNote').textContent = W.on ? 'Watching ' + W.inbox + '. Drop a folder of clips into its brand folder (e.g. sb/). ' + ((W.log || []).slice(-1)[0] || '')
+    : (W.inbox ? 'Inbox: ' + W.inbox : 'Needs Google Drive for desktop with a "Flow Inbox" folder in My Drive.');
+
+  $('presetTitle').textContent = b.name + ' preset';
+  $('slot').textContent = b.slot;
+  $('voice').textContent = b.voice;
+  $('hook').textContent = b.hook;
+  $('gradeLabel').textContent = { leave: 'Leave it', natural: 'Natural', cinematic: 'Cinematic film look', look: b.look_label + ' look', brand: 'Custom LUT' }[S.grade];
+  $('outLabel').textContent = S.format + ' · ' + S.length + 's · captions ' + (S.captions ? 'on' : 'off');
+  $('cta').textContent = b.cta || 'Not set yet [ASK PIA]';
+  $('ecRow').replaceChildren(el('button', { type: 'button', class: 'tog', 'aria-pressed': String(S.end_card), disabled: !b.cta,
+    on: b.cta ? () => { S.end_card = !S.end_card; render(); } : null },
+    el('span', { class: 'top' }, el('span', { class: 'l', text: 'End card' }), el('span', { class: 'm', text: S.end_card ? 'ON' : 'OFF' })),
+    el('span', { class: 'd', text: b.cta ? 'Brand colour + CTA for the last 2.5 seconds.' : 'Add end_card.cta in brands/' + b.id + '/brand.yaml to turn this on.' })));
+
+  const ri = DATA.status.resolve_installed;
+  opts('engines', [{ id: 'ffmpeg', label: 'Free engine' },
+    { id: 'resolve', label: 'DaVinci Resolve', off: !ri, why: 'DaVinci Resolve Studio not found on this Mac' }], 'engine');
+  $('engineNote').textContent = S.engine === 'resolve'
+    ? 'Builds an editable timeline in Resolve Studio. Keep Resolve open, with Preferences → System → General → External scripting set to Local.'
+    : 'Fully automatic, no editor app needed.';
+
+  if (!JOB) {
+    const st = ['Read the clips'];
+    if (S.auto_hook || S.captions) st.push('Transcribe on this Mac (free, private)');
+    if (S.cut_silence) st.push('Cut dead air, retakes and filler words');
+    if (S.auto_hook && S.style !== 'talking_head') st.push('Open on the strongest hook');
+    if (MOVING.includes(S.style)) st.push(STYLE_NOTES[S.style]);
+    if (S.pacing === 'smooth' || S.pacing === 'snappy') st.push((S.pacing === 'smooth' ? 'Smooth' : 'Snappy') + ' pacing: ' + PACING_NOTES[S.pacing].charAt(0).toLowerCase() + PACING_NOTES[S.pacing].slice(1));
+    if (S.stabilize) st.push('Steady the shaky clips');
+    const sd = S.sound || {}; const fx = [sd.ambience && sd.ambience + ' ambience', sd.whoosh && 'whooshes', sd.impact && 'a reveal impact', sd.asmr && 'ASMR clip sound', sd.voiceover && 'your voice-over'].filter(Boolean);
+    if (fx.length) st.push('Sound design: ' + fx.join(', '));
+    if (S.motion !== 'style') st.push('Motion: ' + DATA.motions[S.motion] + (S.zoom !== 'style' ? ', ' + INTENSITY_LABEL[S.zoom].toLowerCase() + ' zoom' : ''));
+    if (S.transition !== 'style') st.push('Transitions: ' + DATA.transitions[S.transition] + (S.transition_intensity !== 'style' ? ', ' + INTENSITY_LABEL[S.transition_intensity].toLowerCase() : ''));
+    if (Object.keys(S.adjust).length) st.push('Fine-tune colour: ' + Object.entries(S.adjust).map(([k, v]) => ADJ_LABEL[k].toLowerCase() + ' ' + (v > 0 ? '+' : '') + v).join(', '));
+    st.push((S.grade === 'leave' ? 'Keep the original colour' : S.grade === 'natural' ? 'Even out colour and exposure' : S.grade === 'cinematic' ? 'Even out colour, then add the film look' + (S.letterbox ? ' and cinema bars' : '') : S.grade === 'look' ? 'Even out colour, then the ' + b.look_label + ' look' : 'Apply your custom LUT') + ', reframe to ' + S.format);
+    if (S.captions) st.push('Burn in captions inside the safe zones');
+    if (S.end_card) st.push('Add the end card');
+    if (S.music) st.push('Mix in licensed music under the voice' + (S.style === 'cinematic' ? ', with cuts on the beat' : ''));
+    if (S.intro) st.push('Add the brand intro');
+    st.push('Write the ' + (S.slot || 'post') + ' caption + hashtags in the brand voice');
+    if (S.queue_post) st.push('Queue it for the next ' + S.slot + ' slot');
+    st.push(S.engine === 'resolve' ? 'Build the timeline in Resolve and render it, check the file, log the run' : 'Render, check the file, log the run');
+    $('stepsCap').textContent = 'What happens';
+    $('steps').replaceChildren(...st.map((t) => el('li', { text: t })));
+  }
+  const busy = !!JOB && JOB.status === 'running';
+  $('go').disabled = busy || !DATA.status.ready; $('dry').disabled = busy; $('batchGo').disabled = busy || !DATA.status.ready;
+  $('goNote').textContent = DATA.status.ready ? (S.queue_post ? 'Saved on your Mac, then queued to post.' : 'Saved to the runs folder on your Mac. Nothing is posted.')
+    : 'Setup is not finished: run python -m tygflow doctor in Terminal.';
+  chips();
+}
+
+function chips() {
+  const s = DATA.status;
+  const chip = (ok, text) => el('span', { class: 'chip' }, el('span', { class: 'dot', style: 'background:' + (ok ? '#4ADE80' : '#FF6B6B') }), text);
+  $('chips').replaceChildren(...[chip(s.ffmpeg, 'Free engine · ' + (s.ffmpeg ? 'ready' : 'missing ffmpeg')),
+    chip(s.whisper, 'Transcription · ' + (s.whisper ? 'ready' : 'missing')),
+    s.resolve_installed ? el('span', { class: 'chip' }, el('span', { class: 'dot', style: 'background:#4ADE80' }), 'DaVinci Resolve · installed') : null,
+    chip(brand().has_sheet, 'Sheets log · ' + (brand().has_sheet ? 'on' : 'local file only')),
+    chip(brand().has_n8n, 'Auto-post · ' + (brand().has_n8n ? 'ready' : 'not set up'))].filter(Boolean));
+}
+
+function queue() {
+  const rows = DATA.queue || [];
+  if (!rows.length) { $('queue').replaceChildren(el('tr', {}, el('td', { colspan: '5', class: 'dry', text: 'Nothing queued yet.' }))); return; }
+  $('queue').replaceChildren(...rows.map((r) => el('tr', {},
+    el('td', { text: (r.scheduled_at || '').replace('T', ' ').slice(0, 16) }), el('td', { text: r.brand }), el('td', { text: r.slot }),
+    el('td', { class: r.status === 'failed' ? 'bad' : 'ok', text: r.status + (r.error ? ': ' + r.error.slice(0, 80) : '') }),
+    el('td', { text: r.run_id }))));
+}
+
+async function refresh() {
+  const st = await api('/api/state');
+  DATA.history = st.data.history; DATA.queue = st.data.queue; DATA.watch = st.data.watch; DATA.brands = st.data.brands;
+  history(); queue(); chips(); render();
+}
+
+async function watch(on) {
+  const body = Object.assign({}, S, { on, inbox: on ? (DATA.watch && DATA.watch.inbox) || prompt('Drive inbox folder path') : null });
+  const { code, data } = await api('/api/watch', body);
+  if (code !== 200) { showError({ message: data.error }); return; }
+  DATA.watch = data; render();
+}
+
+async function queuePost(r, btn, out) {
+  btn.disabled = true; out.textContent = 'Uploading…';
+  const { code, data } = await api('/api/post', { brand: r.brand, run_id: r.run_id, video: r.output, slot: S.slot });
+  if (code === 200) { out.className = 'note ok'; out.textContent = 'Queued. Goes live ' + data.scheduled_at.replace('T', ' ').slice(0, 16) + ' on Instagram + Facebook.'; refresh(); }
+  else { btn.disabled = false; out.className = 'warn'; out.textContent = (data.error || 'Failed') + (data.hint ? ' Fix: ' + data.hint : ''); }
+}
+
+function postBlock(r, dry) {
+  if (!r.post) return null;
+  const p = r.post, plats = Object.keys(p.platforms || {});
+  let cur = 'master';
+  const pre = el('pre', { class: 'post', text: p.master });
+  const tabs = el('div', { class: 'row' });
+  const draw = () => tabs.replaceChildren(...['master', ...plats].map((k) => el('button', { type: 'button', class: 'opt', 'aria-pressed': String(k === cur),
+    style: 'min-height:32px;padding:4px 10px;font-size:12px', on: () => { cur = k; const e = p.platforms[k];
+      pre.textContent = k === 'master' ? p.master : ((e.title ? 'Title: ' + e.title + '\n\n' : '') + e.caption); draw(); } }, k.replace('_', ' '))));
+  draw();
+  const out = el('div', { class: 'note' });
+  const qbtn = el('button', { type: 'button', class: 'go', style: 'min-height:44px;padding:0 16px', on: (e) => queuePost(r, e.currentTarget, out) }, 'Queue to post');
+  const probs = Object.entries(p.problems || {}).map(([k, v]) => el('div', { class: 'warn', text: '⚠ ' + k + ': ' + v.join('; ') }));
+  return el('div', { class: 'sep' }, el('span', { class: 'cap', text: 'Caption · ' + p.slot }), tabs, pre, ...probs,
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'ghost', on: () => navigator.clipboard.writeText(pre.textContent) }, 'Copy caption'),
+      !dry && r.output && !r.queued ? qbtn : null),
+    r.queued ? el('div', { class: 'note ok', text: 'Queued. Goes live ' + r.queued.scheduled_at.replace('T', ' ').slice(0, 16) + '.' }) : out);
+}
+
+function history() {
+  const rows = DATA.history;
+  if (!rows.length) { $('hist').replaceChildren(el('tr', {}, el('td', { colspan: '6', class: 'dry', text: 'No runs yet.' }))); return; }
+  $('hist').replaceChildren(...rows.map((r) => {
+    const cls = r.status === 'success' ? 'ok' : r.status === 'failed' ? 'bad' : 'dry';
+    const label = r.status === 'failed' ? 'failed at ' + (r.step || '?') : r.status;
+    return el('tr', {},
+      el('td', { text: (r.timestamp || '').replace('T', ' ').slice(0, 16) }),
+      el('td', { text: r.brand }),
+      el('td', { class: cls, text: label }),
+      el('td', { text: r.length_actual ? Math.round(+r.length_actual) + 's / ' + r.length_target + 's' : '' }),
+      el('td', { text: r.hook_text || r.error || '' }),
+      el('td', {}, r.output_path ? el('a', { href: '/media?path=' + encodeURIComponent(r.output_path), target: '_blank', text: 'Play' }) : ''));
+  }));
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { code: r.status, data: await r.json() };
+}
+
+let infoTimer = null;
+function folderChanged() {
+  S.clips = $('clips').value.trim();
+  clearTimeout(infoTimer);
+  infoTimer = setTimeout(async () => {
+    $('folderInfo').textContent = 'Checking…';
+    const { data } = await api('/api/folder-info', { path: S.clips });
+    $('folderInfo').textContent = data.ok ? data.count + ' clip' + (data.count === 1 ? '' : 's') + ' · ' + fmtSec(data.seconds) : data.error;
+  }, 400);
+}
+
+async function start(dry) {
+  if (!S.clips) { $('clips').focus(); return; }
+  const { code, data } = await api('/api/run', Object.assign({}, S, { dry_run: dry }));
+  if (code !== 202) { showError({ message: data.error }); return; }
+  JOB = { id: data.id, status: 'running', steps: [], dry_run: dry };
+  $('resultBox').classList.add('hidden');
+  render();
+  POLL = setInterval(poll, 800);
+  poll();
+}
+
+async function poll() {
+  const { data } = await api('/api/job/' + JOB.id);
+  JOB = data;
+  const steps = data.steps || [];
+  $('stepsCap').textContent = data.status === 'running' ? (data.dry_run ? 'Planning…' : 'Editing…') : 'Done';
+  $('steps').replaceChildren(...steps.map((t, i) => el('li', { class: (i === steps.length - 1 && data.status === 'running') ? 'now' : 'done', text: t })));
+  if (data.status !== 'running') {
+    clearInterval(POLL);
+    JOB = null;
+    if (data.kind === 'batch') showBatch(data.result); else showResult(data.result, data.dry_run);
+    await refresh();
+  }
+}
+
+function showError(e) {
+  $('resultBox').classList.remove('hidden');
+  $('resultTitle').textContent = 'Stopped';
+  $('resultRun').textContent = '';
+  $('resultBody').replaceChildren(el('div', { class: 'err' },
+    el('div', {}, el('strong', { text: e.step ? 'Step: ' + e.step + '. ' : '' }), e.message || 'Something went wrong.'),
+    e.hint ? el('div', { style: 'margin-top:6px', text: 'Fix: ' + e.hint }) : null));
+}
+
+function qcBlock(q) {
+  if (!q || !q.length) return null;
+  const bad = q.filter((x) => x.level !== 'pass');
+  return el('details', { open: bad.length ? true : null },
+    el('summary', { class: 'sub', style: 'cursor:pointer', text: 'Quality checks: ' + q.filter((x) => x.level === 'pass').length + ' passed' + (bad.length ? ', ' + bad.length + ' to look at' : '') }),
+    ...q.map((x) => el('div', { class: x.level === 'pass' ? 'note' : x.level === 'fail' ? 'err' : 'warn', text: (x.level === 'pass' ? '✓ ' : x.level === 'fail' ? '✕ ' : '⚠ ') + x.check + ': ' + x.message })));
+}
+function showResult(r, dry) {
+  if (!r || r.status === 'failed') { showError((r && r.error) || {}); $('resultRun').textContent = r && r.run_id || ''; return; }
+  $('resultBox').classList.remove('hidden');
+  $('resultTitle').textContent = dry ? 'Plan ready' : 'Your reel is ready';
+  $('resultRun').textContent = r.run_id;
+  const hook = r.hook && r.hook.text ? '“' + r.hook.text + '”' : r.hook ? 'The strongest opening shot (no speech)' : 'No hook (style or toggle off)';
+  const kpis = el('div', { class: 'kpis' },
+    el('div', { class: 'kpi' }, el('b', { text: Math.round(r.length.actual) + 's' }), el('span', { text: 'of ' + r.length.target + 's target' })),
+    el('div', { class: 'kpi' }, el('b', { text: String(r.cuts ?? '–') }), el('span', { text: 'cuts from ' + (r.clips ?? '?') + ' clips' })),
+    el('div', { class: 'kpi' }, el('b', { text: String(r.captions ?? 0) }), el('span', { text: 'caption lines' })));
+  const stats = el('div', { class: 'stats' },
+    el('div', {}, el('span', { class: 'cap', text: 'Opens on' }), el('p', { style: 'margin:6px 0 0;font-size:16px', text: hook })),
+    kpis,
+    ...(r.warnings || []).map((w) => el('div', { class: 'warn', text: '⚠ ' + w })),
+    !dry && r.project ? el('div', { class: 'note', text: 'Resolve project: ' + r.project + ' (open it in Resolve to tweak the timeline).' }) : null,
+    !dry && r.verify ? el('div', { class: 'note', text: 'Checked: ' + r.verify.width + '×' + r.verify.height + ', ' + r.verify.fps + ' fps, ' + r.verify.duration + 's.' }) : null,
+    !dry ? el('div', { class: 'note', text: r.sheet ? 'Logged to the brand Sheet.' : 'Logged locally (' + (r.sheet_error || 'no Sheet') + ').' }) : null,
+    dry ? el('div', { class: 'note', text: DIRECTED ? 'Approve this plan: click Approve & edit to render it.' : 'Looks right? Click Edit the video to render it.' }) : null,
+    qcBlock(r.qc),
+    r.timeline_files ? el('details', {},
+      el('summary', { class: 'sub', style: 'cursor:pointer', text: 'Finish it in DaVinci Resolve (free)' }),
+      el('ol', { class: 'note', style: 'margin:8px 0 0 18px;padding:0' },
+        el('li', { text: 'In Resolve: File > Import > Timeline…, pick timeline.fcpxml (clips stay where they are on this Mac).' }),
+        el('li', { text: 'You get the same cuts, slow-motion and story markers (HOOK, REVEAL, DESIRE, PROOF, CTA) plus the music.' }),
+        el('li', { text: 'Captions: File > Import > Subtitle, pick the .srt, drag it onto the timeline.' }),
+        el('li', { text: 'Colour, transitions and sound design are yours to finish in Resolve; Flow\'s own versions are in the rendered reel.' })),
+      el('button', { type: 'button', class: 'ghost', style: 'margin-top:8px', on: () => api('/api/reveal', { path: r.timeline_files.fcpxml }) }, 'Show timeline file in Finder')) : null,
+    !dry && r.engine_used ? el('div', { class: 'note', text: 'Rendered by: ' + (r.engine_used === 'resolve' ? 'DaVinci Resolve Studio' : 'Free engine (ffmpeg)') + '. Full render log saved with the run.' }) : null,
+    r.music ? el('div', { class: 'note', text: 'Music: ' + (r.music.title || r.music.file) + ' · ' + r.music.source + ' (' + r.music.license + ')' }) : null,
+    !dry && r.output ? el('div', { class: 'row' },
+      el('button', { type: 'button', class: 'ghost', on: () => api('/api/reveal', { path: r.output }) }, 'Show in Finder'),
+      el('a', { class: 'ghost', style: 'display:flex;align-items:center;padding:0 14px;text-decoration:none', href: '/media?path=' + encodeURIComponent(r.output), download: '' }, 'Download')) : null);
+  const kids = [];
+  if (!dry && r.output) kids.push(el('video', { src: '/media?path=' + encodeURIComponent(r.output), controls: true, playsinline: true }));
+  kids.push(stats);
+  $('resultBody').replaceChildren(el('div', { class: 'result' }, ...kids), postBlock(r, dry) || '');
+  $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+let DIRECTED = false;
+async function planEdit() {
+  const text = $('dirText').value.trim();
+  if (!text) { $('dirText').focus(); return; }
+  $('dirGo').disabled = true; $('dirOut').replaceChildren(el('p', { class: 'note', text: 'Thinking about your edit…' }));
+  const { code, data } = await api('/api/director', { brand: S.brand, text });
+  $('dirGo').disabled = false;
+  if (code !== 200) { $('dirOut').replaceChildren(el('div', { class: 'err', text: data.error || 'Could not plan this.' })); return; }
+  const o = data.options;
+  const chips = [DATA.motions[o.motion], (o.pacing || '').replace('_', ' ') + ' pace', DATA.transitions[o.transition] + ' (' + o.transition_intensity + ')',
+    o.color_preset ? DATA.presets[o.color_preset] : 'brand look', o.length + 's'].filter(Boolean);
+  $('dirOut').replaceChildren(
+    el('p', { style: 'margin:12px 0 6px;font-weight:600', text: data.summary }),
+    el('div', { class: 'row' }, ...chips.map((c) => el('span', { class: 'chip', text: c }))),
+    el('ol', { class: 'note', style: 'margin:10px 0 0 18px;padding:0' }, ...data.plan.map((p) => el('li', { text: p }))),
+    ...(data.watch_outs || []).map((w) => el('div', { class: 'warn', text: '⚠ ' + w })),
+    el('div', { class: 'row', style: 'margin-top:10px' },
+      el('button', { type: 'button', class: 'go', style: 'min-height:44px;padding:0 16px', on: () => useDirection(o) }, 'Use this plan and preview it'),
+      el('span', { class: 'note', style: 'align-self:center', text: 'Nothing renders until you approve the preview.' })));
+}
+function useDirection(o) {
+  for (const k of ['style', 'pacing', 'motion', 'zoom', 'transition', 'transition_intensity', 'grade', 'letterbox', 'length', 'color_preset'])
+    if (o[k] !== undefined) S[k] = o[k];
+  S.music = !!o.music && !!brand().music; S.adjust = Object.assign({}, o.adjust || {});
+  S.sound = Object.assign({}, S.sound, o.sound || {}); PREV_STYLE = S.style; DIRECTED = true;
+  buildSliders(); buildVolumes(); render(); start(true);
+}
+
+async function startBatch() {
+  const root = $('batchRoot').value.trim();
+  if (!root) { $('batchRoot').focus(); return; }
+  const { code, data } = await api('/api/batch', Object.assign({}, S, { root }));
+  if (code !== 202) { $('batchOut').replaceChildren(el('div', { class: 'err', text: data.error })); return; }
+  JOB = { id: data.id, status: 'running', steps: [], kind: 'batch' };
+  $('batchOut').replaceChildren(el('div', { class: 'note', text: 'Working through the brands… progress shows on the right.' }));
+  render(); POLL = setInterval(poll, 1000); poll();
+}
+
+function showBatch(res) {
+  const rows = Object.entries(res.results || {}).map(([b, r]) => {
+    const cls = r.status === 'success' || r.status === 'dry-run' ? 'ok' : r.status === 'failed' ? 'bad' : 'dry';
+    const what = r.status === 'skipped' ? r.reason : r.status === 'failed' ? ((r.error || {}).step + ': ' + (r.error || {}).message) : (r.run_id || '');
+    return el('tr', {}, el('td', { text: b }), el('td', { class: cls, text: r.status }), el('td', { text: what }),
+      el('td', {}, r.output ? el('a', { href: '/media?path=' + encodeURIComponent(r.output), target: '_blank', text: 'Play' }) : ''));
+  });
+  $('batchOut').replaceChildren(el('div', { class: 'note', text: res.done.length + ' made, ' + res.failed.length + ' failed, ' + res.skipped.length + ' skipped.' }),
+    el('div', { class: 'tablewrap' }, el('table', {}, el('tbody', {}, ...rows))));
+}
+
+async function boot() {
+  const { data } = await api('/api/state');
+  DATA = data;
+  $('dirSource').textContent = data.director === 'claude' ? 'Powered by Claude' : 'Offline mode (add a Claude key for smarter plans)';
+  $('dirGo').addEventListener('click', planEdit);
+  if ($('ver')) $('ver').textContent = data.version ? '· build ' + data.version : '';
+  const sb = brand(); S.end_card = !!sb.cta;
+  $('clips').value = data.default_clips; S.clips = data.default_clips;
+  $('clips').addEventListener('input', folderChanged);
+  $('pick').addEventListener('click', async () => {
+    const { code, data: d } = await api('/api/choose-folder', {});
+    if (code === 200 && d.path) { $('clips').value = d.path; folderChanged(); }
+    else if (code !== 200) $('folderInfo').textContent = d.error;
+  });
+  $('go').addEventListener('click', () => start(false));
+  $('dry').addEventListener('click', () => start(true));
+  $('batchGo').addEventListener('click', startBatch);
+  $('batchPick').addEventListener('click', async () => {
+    const { code, data: d } = await api('/api/choose-folder', {});
+    if (code === 200 && d.path) $('batchRoot').value = d.path;
+  });
+  applyBrand(brand());
+  buildSliders(); buildVolumes();
+  $('vo').addEventListener('input', () => { S.sound.voiceover = $('vo').value.trim() || null; });
+  $('voPick').addEventListener('click', async () => {
+    const { code, data: d } = await api('/api/choose-audio', {});
+    if (code === 200 && d.path) { $('vo').value = d.path; S.sound.voiceover = d.path; }
+  });
+  chips(); history(); queue(); render(); folderChanged();
+}
+boot();
+</script>
+</body>
+</html>

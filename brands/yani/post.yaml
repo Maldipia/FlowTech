@@ -1,0 +1,45 @@
+# YANI Garden Café post copy — Tagalog-forward, cozy. Hook = food + ambiance.
+post_time: "11:00"
+timezone: Asia/Manila
+slots:
+  product:
+    hooks:
+      - "Masarap na pagkain, malamig na hangin. ☕🌿"
+      - "Ito ang order na babalik-balikan mo. 🍽️"
+    body:
+      - "Luto nang may puso, dito sa Amadeo."
+      - "Perfect sa kape at kwentuhan."
+    cta: "Bisitahin kami o mag-message para sa reservation."
+    question: "Ano ang order mo pag nandito ka?"
+  lifestyle:
+    hooks:
+      - "Dito, bumabagal ang oras. 🌿"
+      - "Kape, halaman, at kwentuhan. ☕"
+    body:
+      - "Tahimik na sulok sa gitna ng garden."
+      - "Bagay sa date, barkada, o solo na pahinga."
+    cta: "Tara sa YANI ngayong weekend."
+    question: "Sino ang isasama mo dito?"
+  promo:
+    hooks:
+      - "May bago sa menu, tikman mo na! 🍽️"
+      - "Espesyal ngayong linggo sa YANI. ☕"
+    body:
+      - "Limitado lang, kaya agahan ang punta."
+      - "Garden vibes, sulit na sarap."
+    cta: "Mag-message para mag-reserve ng table."
+    question: "Anong bago ang gusto mong makita sa menu?"
+  community:
+    hooks:
+      - "Salamat sa pagbisita! 💚"
+      - "Kayo ang nagpapaganda ng garden namin. 🌿"
+    body:
+      - "Bawat kwentuhan dito, may espesyal na alaala."
+      - "I-tag kami sa mga litrato niyo!"
+    cta: "I-share ang YANI moment mo at i-tag kami."
+    question: "Ano ang pinaka-paborito mong sulok dito?"
+hashtag_count: 3            # Pia: 3 per post (core tags are used first)
+hashtags:
+  core: ["#YANIGardenCafe", "#AmadeoCavite", "#CafePH"]
+  pool: ["#GardenCafe", "#CaviteFoodTrip", "#KapeTayo", "#CoffeePH", "#FoodiePH", "#TagaytayNearby", "#WeekendTambay"]
+youtube_title: "{hook} | YANI Garden Café"
