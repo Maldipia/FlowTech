@@ -17,7 +17,7 @@ from typing import Any
 
 from . import media
 from .errors import FlowError
-from .looks import FILM_LOOK, FILM_TEXTURE, look_filter
+from .looks import FILM_LOOK, FILM_TEXTURE, adjust_filter, look_filter
 
 AUDIO_RATE = 48000
 
@@ -30,11 +30,12 @@ def _gains(cdl: dict[str, str]) -> tuple[float, float, float]:
 
 LETTERBOX = 0.09            # each bar = 9% of the frame height
 PUSH_IN = 0.06              # push-in travel: 6% over the shot, eased in and out
-XFADE = {"crossfade": "fade", "whip": "smoothleft"}
+XFADE = {"crossfade": "fade", "whip": "smoothleft", "slide": "smoothup", "zoom": "zoomin"}
 
 
 def video_chain(idx: int, plan: dict[str, Any], clip_id: str | None, lut_name: str | None,
-                out_label: str | None = None, *, frames: int | None = None, speed: float = 1.0) -> str:
+                out_label: str | None = None, *, frames: int | None = None, speed: float = 1.0,
+                shot: int = 0) -> str:
     f = plan["frame"]
     w, h, fps = f["width"], f["height"], f["fps"]
     parts = []
@@ -58,8 +59,14 @@ def video_chain(idx: int, plan: dict[str, Any], clip_id: str | None, lut_name: s
         parts += [f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase", f"crop={w * 2}:{h * 2}",
                   f"fps={fps}", "setsar=1"]
         n = max(int(frames or fps * 3), 2)
-        z = f"1+{PUSH_IN}*(1-cos(PI*min(on/{n - 1},1)))/2"   # ease-in-out, not a linear crawl
-        parts.append(f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={w}x{h}:fps={fps}")
+        amt = float(style.get("zoom") or PUSH_IN)
+        ease = f"(1-cos(PI*min(on/{n - 1},1)))/2"           # ease-in-out, not a linear crawl
+        every = int(style.get("push_out_every") or 0)
+        z = f"1+{amt}*(1-{ease})" if every and shot % every == every - 1 else f"1+{amt}*{ease}"
+        x = "iw/2-(iw/zoom/2)"
+        if style.get("drift"):                              # slow sideways drift, alternating direction
+            x = f"(iw-iw/zoom)*{ease}" if shot % 2 == 0 else f"(iw-iw/zoom)*(1-{ease})"
+        parts.append(f"zoompan=z='{z}':x='{x}':y='ih/2-(ih/zoom/2)':d=1:s={w}x{h}:fps={fps}")
     else:
         parts += [f"scale={w}:{h}:force_original_aspect_ratio=increase", f"crop={w}:{h}",
                   f"fps={fps}", "setsar=1"]
@@ -69,6 +76,9 @@ def video_chain(idx: int, plan: dict[str, Any], clip_id: str | None, lut_name: s
             parts.append(lf)
         if g["mode"] == "cinematic":
             parts.append(FILM_TEXTURE if lf else FILM_LOOK)
+        af = adjust_filter(look.get("adjust"), protect=look.get("protect_colors", True))
+        if af:
+            parts.append(af)
         if look.get("letterbox"):
             bar = int(h * LETTERBOX)
             parts.append(f"drawbox=x=0:y=0:w=iw:h={bar}:color=black:t=fill,"
@@ -96,7 +106,10 @@ def handles(plan: dict[str, Any]) -> list[float]:
     durs = {c["id"]: float(c["duration"]) for c in plan["clips"]}
     out = []
     for i, seg in enumerate(segs):
-        if i == len(segs) - 1 or seg["role"] == "endcard" or (i + 1) % every:
+        story_cut = style.get("story_only") and i < len(segs) - 1 and \
+            seg.get("story") != segs[i + 1].get("story")
+        if i == len(segs) - 1 or seg["role"] == "endcard" or \
+                ((i + 1) % every if not style.get("story_only") else not story_cut):
             out.append(0.0)
             continue
         speed = float(seg.get("speed") or 1.0)
@@ -124,7 +137,7 @@ def build_cmd(plan: dict[str, Any], endcard_path: Path | None, out: Path,
         v = n
         n += 1
         chains.append(video_chain(v, plan, seg["clip_id"], lut_name,
-                                  frames=int(round(length * plan["frame"]["fps"])), speed=speed))
+                                  frames=int(round(length * plan["frame"]["fps"])), speed=speed, shot=i))
         if c.get("has_audio", True):
             a = f"[{v}:a]"
         else:

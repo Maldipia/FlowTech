@@ -12,6 +12,9 @@ default_slot: Wed · Lifestyle
 default_style: aesthetic
 default_grade: look
 default_pacing: smooth
+default_motion: natural_lifestyle
+default_transition: cross_dissolve
+default_transition_intensity: subtle
 look: garden_warm
 accent: '#E0A96D'
 grade:

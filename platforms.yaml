@@ -125,19 +125,36 @@ edit_styles:
     cut_fillers: true
     max_segment_seconds: null
 
-# Pacing: plain-word control over how calm or fast the edit feels.
+# Editing pace: plain-word control over how calm or fast the edit feels.
 # Applied on top of the chosen style ("style" = keep the style's own pacing).
 pacing:
-  smooth:                      # "too jumpy" fix: longer shots, soft dissolves on every cut, held open/close
+  very_slow:                   # long, atmospheric shots
+    min_segment_seconds: 4.5
+    transition: crossfade
+    transition_seconds: 0.8
+    transition_every: 1
+    hold_first: 3.0
+    hold_last: 3.5
+  smooth:                      # "too jumpy" fix: longer shots, soft dissolves, held open/close
     min_segment_seconds: 3.0
     transition: crossfade
     transition_seconds: 0.5
     transition_every: 1
     hold_first: 2.0
     hold_last: 2.5
-    push_in: true
   balanced: {}                 # the style as designed
-  snappy:                      # quick cuts, hard cuts with an occasional whip
+  dynamic:                     # short clips, energetic
+    max_segment_seconds: 1.8
+    transition_every: 3
+    hold_first: 0
+    hold_last: 1.5
+  fast:                        # rapid cuts on the beat, mostly hard cuts
+    max_segment_seconds: 1.0
+    beat_sync: true
+    transition: cut
+    hold_first: 0
+    hold_last: 1.2
+  snappy:                      # (older name) quick cuts with an occasional whip
     max_segment_seconds: 1.5
     transition: whip
     transition_seconds: 0.15
@@ -145,6 +162,34 @@ pacing:
     hold_first: 0
     hold_last: 1.5
     push_in: false
+
+# Motion style: how the camera seems to move inside each shot ("style" = the style's own).
+motion:
+  smooth_cinematic: {label: Smooth cinematic, push_in: true, zoom: 0.06, slowmo: false}
+  dynamic_movement: {label: Dynamic movement, push_in: true, zoom: 0.10, slowmo: true, push_out_every: 2}
+  luxury_slowmo:    {label: Luxury slow motion, push_in: true, zoom: 0.04, slowmo: true, slowmo_shots: 2}
+  cinematic_travel: {label: Cinematic travel, push_in: true, zoom: 0.05, slowmo: false, drift: true}
+  fashion_film:     {label: Fashion film, push_in: true, zoom: 0.08, slowmo: true}
+  natural_lifestyle: {label: Natural lifestyle, push_in: true, zoom: 0.03, slowmo: false}
+  static_product:   {label: Static product, push_in: false, zoom: 0.0, slowmo: false}
+
+# Zoom intensity scales the motion style's push-in.
+zoom_intensity: {none: 0.0, subtle: 0.6, moderate: 1.0, strong: 1.6}
+
+# Transition style + intensity ("style" = the style's own). Intensity decides how
+# often and how long: subtle = a soft one every 3rd cut, strong = every cut.
+transitions:
+  clean_cuts:     {label: Clean cuts, transition: cut}
+  cross_dissolve: {label: Cross dissolve, transition: crossfade}
+  smooth_motion:  {label: Smooth motion, transition: slide}
+  whip:           {label: Whip, transition: whip}
+  speed_ramp:     {label: Speed-ramp, transition: zoom}
+  minimal:        {label: Minimal, transition: crossfade, story_only: true}   # only between story parts
+transition_intensity:
+  none:     {every: 0, seconds: 0}
+  subtle:   {every: 3, seconds: 0.3}
+  moderate: {every: 2, seconds: 0.45}
+  strong:   {every: 1, seconds: 0.6}
 
 cut:
   silence_db: -35          # silencedetect noise floor

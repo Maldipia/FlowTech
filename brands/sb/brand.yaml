@@ -11,6 +11,9 @@ default_slot: Mon · Product
 default_style: cinematic
 default_grade: look
 default_pacing: balanced
+default_motion: dynamic_movement
+default_transition: whip
+default_transition_intensity: subtle
 look: bold_street
 accent: '#FF8A3D'
 grade:

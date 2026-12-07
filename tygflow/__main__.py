@@ -20,7 +20,10 @@ def _run(a) -> int:
         auto_hook=not a.no_auto_hook, cut_silence=not a.no_silence_cut, after_render=a.after_render,
         out_dir=Path(a.out).resolve() if a.out else None, engine=a.engine, music=a.music,
         music_track=a.music_track, intro=a.intro, letterbox=a.letterbox, slot=a.slot, queue_post=a.queue_post,
-        pacing=a.pacing, stabilize=a.stabilize)
+        pacing=a.pacing, stabilize=a.stabilize, motion=a.motion, zoom=a.zoom, transition=a.transition,
+        transition_intensity=a.transition_intensity, color_preset=a.color_preset,
+        adjust={k: float(v) for k, v in (x.split("=", 1) for x in a.adjust)},
+        protect_colors=not a.no_protect_colors)
     res = run(opts, dry_run=a.dry_run, log_to_sheet=a.log_sheet)
     print(json.dumps(res, indent=2, ensure_ascii=False, default=str))
     return 0 if res["status"] in ("success", "dry-run") else 1
@@ -193,6 +196,17 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--pacing", default="style", choices=list(config.PACING),
                    help="smooth = calm, longer shots + dissolves; snappy = quick cuts; style = the style's own")
     r.add_argument("--stabilize", action="store_true", help="steady shaky handheld clips")
+    r.add_argument("--motion", default="style", help="smooth_cinematic, dynamic_movement, luxury_slowmo, "
+                   "cinematic_travel, fashion_film, natural_lifestyle, static_product (default: the style's)")
+    r.add_argument("--zoom", default="style", choices=list(config.INTENSITY), help="push-in amount")
+    r.add_argument("--transition", default="style", help="clean_cuts, cross_dissolve, smooth_motion, whip, "
+                   "speed_ramp, minimal (default: the style's)")
+    r.add_argument("--transition-intensity", default="style", choices=list(config.INTENSITY))
+    r.add_argument("--color-preset", help="colour preset (default: the brand's own look)")
+    r.add_argument("--adjust", action="append", default=[], metavar="NAME=VALUE",
+                   help="fine-tune, -100..100: exposure contrast saturation temperature highlights shadows "
+                        "vignette grain (repeatable)")
+    r.add_argument("--no-protect-colors", action="store_true", help="allow strong colour shifts")
     r.add_argument("--slot", choices=["product", "lifestyle", "promo", "community"],
                    help="post slot for the caption (default: the brand's own)")
     r.add_argument("--out", help="runs folder (default tyg-flow/runs)")

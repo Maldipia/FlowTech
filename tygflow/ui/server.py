@@ -79,6 +79,9 @@ def brands() -> list[dict[str, Any]]:
             "default_style": b.raw.get("default_style", "hook_first"),
             "default_grade": config.brand_defaults(b)["grade"],
             "default_pacing": b.raw.get("default_pacing", "style"),
+            "default_motion": b.raw.get("default_motion", "style"),
+            "default_transition": b.raw.get("default_transition", "style"),
+            "default_transition_intensity": b.raw.get("default_transition_intensity", "style"),
             "look": b.look, "look_label": looks.label(b.look),
             "identity": next((ln[len("# Editing identity: "):] for ln in (b.dir / "brand.yaml").read_text(
                 encoding="utf-8").splitlines() if ln.startswith("# Editing identity: ")), ""),
@@ -143,6 +146,12 @@ def base_options(body: dict[str, Any]) -> dict[str, Any]:
         "music": bool(body.get("music", False)), "intro": bool(body.get("intro", False)),
         "letterbox": bool(body.get("letterbox", False)),
         "pacing": str(body.get("pacing", "style")), "stabilize": bool(body.get("stabilize", False)),
+        "motion": str(body.get("motion", "style")), "zoom": str(body.get("zoom", "style")),
+        "transition": str(body.get("transition", "style")),
+        "transition_intensity": str(body.get("transition_intensity", "style")),
+        "color_preset": str(body["color_preset"]) if body.get("color_preset") else None,
+        "adjust": {str(k): float(v) for k, v in (body.get("adjust") or {}).items() if float(v)},
+        "protect_colors": bool(body.get("protect_colors", True)),
         "brand_defaults": bool(body.get("brand_defaults", False)),
         "queue_post": bool(body.get("queue_post", False)),
         "engine": "resolve" if body.get("engine") == "resolve" else "ffmpeg"}
@@ -365,7 +374,11 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/state":
             default = config.project_root() / "samples" / "sb"
             self._json(200, {"status": status(), "brands": brands(), "history": history(),
-                             "default_clips": str(default), "lengths": config.load_platforms().allowed_lengths, "version": build_version(),
+                             "default_clips": str(default), "lengths": config.load_platforms().allowed_lengths,
+                             "motions": {k: v["label"] for k, v in config.load_platforms().raw["motion"].items()},
+                             "transitions": {k: v["label"] for k, v in config.load_platforms().raw["transitions"].items()},
+                             "presets": {k: looks.LOOKS[k]["label"] for k in looks.PRESETS},
+                             "adjustments": list(looks.ADJUSTMENTS), "version": build_version(),
                              "watch": watch_state(), "queue": post_queue()})
         elif u.path.startswith("/api/job/"):
             job = _JOBS.get(u.path.rsplit("/", 1)[-1])

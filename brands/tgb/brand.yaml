@@ -11,6 +11,9 @@ default_slot: Fri · Promo
 default_style: cinematic
 default_grade: look
 default_pacing: smooth
+default_motion: luxury_slowmo
+default_transition: cross_dissolve
+default_transition_intensity: subtle
 look: champagne
 accent: '#E8B931'
 grade:

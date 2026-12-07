@@ -11,7 +11,10 @@ default_slot: Fri · Promo
 # Editing identity: Fashion film: editorial cuts, outfit transitions on the beat
 default_style: dynamic
 default_grade: look
-default_pacing: snappy
+default_pacing: dynamic
+default_motion: fashion_film
+default_transition: whip
+default_transition_intensity: moderate
 look: editorial
 accent: '#C9A0FF'
 grade:

@@ -35,7 +35,8 @@ from .ingest import VIDEO_EXTS as VIDEO_EXT
 
 JOB_KEYS = {"style", "grade", "format", "length", "captions", "end_card", "auto_hook", "cut_silence",
             "engine", "music", "music_track", "intro", "letterbox", "slot", "write_post", "queue_post",
-            "pacing", "stabilize"}
+            "pacing", "stabilize", "motion", "zoom", "transition", "transition_intensity",
+            "color_preset", "adjust", "protect_colors"}
 
 
 def has_clips(folder: Path) -> bool:

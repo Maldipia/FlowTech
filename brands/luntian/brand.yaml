@@ -12,6 +12,9 @@ default_slot: Wed · Lifestyle
 default_style: cinematic
 default_grade: cinematic
 default_pacing: smooth
+default_motion: cinematic_travel
+default_transition: cross_dissolve
+default_transition_intensity: subtle
 look: earthy
 accent: '#6FCF97'
 grade:

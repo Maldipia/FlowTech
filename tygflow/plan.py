@@ -56,7 +56,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     out_dir = runs_root / brand.id / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     warnings: list[str] = []
-    style = rules.effective_style(opts.style, opts.pacing)
+    style = rules.effective_style(opts.style, opts.pacing, opts.motion, opts.zoom, opts.transition,
+                                  opts.transition_intensity)
     cut = rules.cut
     width, height = rules.frame(opts.format)
     fps = opts.fps or rules.default_fps
@@ -172,7 +173,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
             fast = {c.id for c in clips if c.fps >= 50
                     and not transcribe.words(transcripts.get(c.id) or transcribe.empty())}
             total_est = sum(x.length for x in segments) + end_card_s + intro_s
-            segments = cutlist.apply_slowmo(segments, fast_clips=fast, total=total_est)
+            segments = cutlist.apply_slowmo(segments, fast_clips=fast, total=total_est,
+                                            max_shots=int(style.get("slowmo_shots") or 1))
             slowmo = [x.clip_id for x in segments if x.speed != 1.0]
             if not fast:
                 warnings.append("no slow motion: none of the no-speech clips were filmed at 50 fps or more "
@@ -237,7 +239,10 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                     "captions": opts.captions, "end_card": opts.end_card, "auto_hook": opts.auto_hook,
                     "cut_silence": opts.cut_silence, "after_render": opts.after_render,
                     "music": opts.music, "intro": opts.intro, "slot": opts.slot,
-                    "letterbox": opts.letterbox, "pacing": opts.pacing, "stabilize": opts.stabilize},
+                    "letterbox": opts.letterbox, "pacing": opts.pacing, "stabilize": opts.stabilize,
+                    "motion": opts.motion, "zoom": opts.zoom, "transition": opts.transition,
+                    "transition_intensity": opts.transition_intensity, "color_preset": opts.color_preset,
+                    "adjust": dict(opts.adjust), "protect_colors": opts.protect_colors},
         "frame": {"width": width, "height": height, "fps": fps},
         "out_dir": str(out_dir),
         "clips": clip_dicts,
@@ -250,9 +255,12 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                   "transition_seconds": float(style.get("transition_seconds") or 0),
                   "transition_every": int(style.get("transition_every") or 1),
                   "push_in": bool(style.get("push_in")), "soft_look": bool(style.get("soft_look")),
+                  "zoom": float(style.get("zoom") or 0), "push_out_every": int(style.get("push_out_every") or 0),
+                  "drift": bool(style.get("drift")), "story_only": bool(style.get("story_only")),
                   "max_segment_seconds": max_seg, "slowmo": slowmo},
-        "look": {"letterbox": opts.letterbox, "name": brand.look if opts.grade in ("look", "cinematic") else None,
-                 "stabilize": opts.stabilize},
+        "look": {"letterbox": opts.letterbox,
+                 "name": (opts.color_preset or brand.look) if opts.grade in ("look", "cinematic") else None,
+                 "stabilize": opts.stabilize, "adjust": dict(opts.adjust), "protect_colors": opts.protect_colors},
         "captions": cap_plan,
         "end_card": {"enabled": opts.end_card, "seconds": end_card_s, "cta": brand.cta,
                      "template": str(brand.end_card_template) if brand.end_card_template

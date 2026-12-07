@@ -18,7 +18,8 @@ from .errors import ConfigError
 
 BRAND_IDS = ("mhc", "tgb", "sb", "yani", "luntian", "aster")
 GRADE_MODES = ("leave", "natural", "look", "cinematic", "brand")
-PACING = ("style", "smooth", "balanced", "snappy")
+PACING = ("style", "very_slow", "smooth", "balanced", "dynamic", "fast", "snappy")
+INTENSITY = ("style", "none", "subtle", "moderate", "strong")
 CAPTION_POSITIONS = ("lower_third", "center", "upper_third")
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -50,16 +51,41 @@ class PlatformRules:
     def pacing(self) -> dict[str, dict[str, Any]]:
         return self.raw.get("pacing") or {}
 
-    def effective_style(self, style: str, pacing: str = "style") -> dict[str, Any]:
-        """The style's settings with the pacing control applied on top."""
+    def effective_style(self, style: str, pacing: str = "style", motion: str = "style",
+                        zoom: str = "style", transition: str = "style",
+                        intensity: str = "style") -> dict[str, Any]:
+        """The style's settings with pace, motion and transition choices applied on top.
+        "style" for any of them keeps what the edit style itself does."""
         st = dict(self.styles[style])
+        st.setdefault("zoom", 0.06 if st.get("push_in") else 0.0)
         over = dict(self.pacing.get(pacing) or {}) if pacing not in (None, "style") else {}
         lo = over.pop("min_segment_seconds", None)
         st.update(over)
         if lo is not None:
             st["max_segment_seconds"] = max(float(st.get("max_segment_seconds") or lo), float(lo))
+        if motion not in (None, "style"):
+            m = dict(self.raw.get("motion", {})[motion])
+            m.pop("label", None)
+            st.update(m)
+        if zoom not in (None, "style"):
+            st["zoom"] = round(float(st.get("zoom") or 0.06) * float(self.raw["zoom_intensity"][zoom]), 4)
+            st["push_in"] = st["zoom"] > 0
+        if transition not in (None, "style"):
+            t = dict(self.raw.get("transitions", {})[transition])
+            t.pop("label", None)
+            st.update(t)
+            if st["transition"] != "cut" and not st.get("transition_seconds"):
+                st["transition_seconds"] = 0.3
+        if intensity not in (None, "style") and st.get("transition") not in (None, "cut"):
+            i = self.raw["transition_intensity"][intensity]
+            if not i["every"]:
+                st["transition"] = "cut"
+            else:
+                st["transition_every"], st["transition_seconds"] = i["every"], i["seconds"]
+                if st["transition"] == "whip":                # a whip is always quick
+                    st["transition_seconds"] = min(i["seconds"], 0.2)
         if st.get("transition") in (None, "cut"):
-            st["transition_seconds"] = 0
+            st["transition"], st["transition_seconds"] = "cut", 0
         return st
 
     @property
@@ -231,8 +257,16 @@ class RunOptions:
     slot: str | None = None         # product | lifestyle | promo | community (default: brand's)
     write_post: bool = True         # write post.json/post.txt captions + hashtags
     queue_post: bool = False        # hand the reel to the brand's n8n flow after render
-    pacing: str = "style"           # style (as designed) | smooth | balanced | snappy
+    pacing: str = "style"           # style | very_slow | smooth | balanced | dynamic | fast
     stabilize: bool = False         # steady shaky handheld clips (ffmpeg deshake)
+    motion: str = "style"           # style | smooth_cinematic | dynamic_movement | luxury_slowmo | ...
+    zoom: str = "style"             # style | none | subtle | moderate | strong (push-in amount)
+    transition: str = "style"       # style | clean_cuts | cross_dissolve | smooth_motion | whip | speed_ramp | minimal
+    transition_intensity: str = "style"   # style | none | subtle | moderate | strong
+    color_preset: str | None = None # any name in tygflow.looks.LOOKS (default: the brand's own look)
+    adjust: dict[str, float] = field(default_factory=dict)  # exposure, contrast, saturation, temperature,
+                                    # highlights, shadows, vignette, grain: -100..100 (0 = untouched)
+    protect_colors: bool = True     # keep product colours true (vibrance, limited temperature)
 
 
 def brand_defaults(brand: Brand) -> dict[str, Any]:
@@ -248,6 +282,9 @@ def brand_defaults(brand: Brand) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - music is optional
         pass
     return {"style": style, "grade": grade, "pacing": brand.raw.get("default_pacing", "style"),
+            "motion": brand.raw.get("default_motion", "style"),
+            "transition": brand.raw.get("default_transition", "style"),
+            "transition_intensity": brand.raw.get("default_transition_intensity", "style"),
             "letterbox": style == "cinematic",
             "music": has_music and style in ("cinematic", "dynamic", "aesthetic")}
 
@@ -257,9 +294,22 @@ def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
         raise ConfigError(f"unknown edit style {opts.style!r}", hint=f"use one of {list(rules.styles)}")
     if opts.grade not in GRADE_MODES:
         raise ConfigError(f"unknown grade {opts.grade!r}", hint=f"use one of {GRADE_MODES}")
+    if opts.motion not in ("style", *rules.raw.get("motion", {})):
+        raise ConfigError(f"unknown motion style {opts.motion!r}", hint=f"use one of {list(rules.raw.get('motion', {}))}")
+    if opts.zoom not in INTENSITY or opts.transition_intensity not in INTENSITY:
+        raise ConfigError("zoom and transition intensity must be one of " + ", ".join(INTENSITY))
+    if opts.transition not in ("style", *rules.raw.get("transitions", {})):
+        raise ConfigError(f"unknown transition {opts.transition!r}",
+                          hint=f"use one of {list(rules.raw.get('transitions', {}))}")
+    from .looks import ADJUSTMENTS, LOOKS
+    if opts.color_preset and opts.color_preset not in LOOKS:
+        raise ConfigError(f"unknown colour preset {opts.color_preset!r}", hint=f"use one of {list(LOOKS)}")
+    bad = [k for k, v in opts.adjust.items() if k not in ADJUSTMENTS or not -100 <= float(v) <= 100]
+    if bad:
+        raise ConfigError(f"bad colour adjustment(s): {bad}", hint=f"use {ADJUSTMENTS} from -100 to 100")
     if opts.pacing not in PACING:
         raise ConfigError(f"unknown pacing {opts.pacing!r}", hint=f"use one of {PACING}")
-    if opts.grade == "look" and not brand.look:
+    if opts.grade == "look" and not (brand.look or opts.color_preset):
         raise ConfigError(f"{brand.name} has no brand look set", hint="set look: in brand.yaml, or use --grade natural")
     rules.frame(opts.format)
     if opts.length not in rules.allowed_lengths:

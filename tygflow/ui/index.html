@@ -51,6 +51,9 @@ h2{margin:0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:u
 .soon{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
 .plat{padding:12px 14px;border-radius:12px;background:#16181D;border:1px dashed var(--line);color:var(--mute);font-size:12px;line-height:1.45}
 .plat b{display:block;color:var(--soft);font-size:14px;margin-bottom:6px}
+.slider{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:10px;font-size:13px}
+.slider input{width:100%;accent-color:var(--accent)}
+.sliders{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;margin-top:10px}
 .note{margin:0;font-size:12px;line-height:1.5;color:var(--mute)}
 aside{flex:1 1 320px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px;position:sticky;top:16px}
 aside .ttl{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -112,8 +115,15 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
 
   <section><h2>1 · Brand</h2><div class="grid3" id="brands"></div></section>
   <section><h2>2 · Edit style</h2><div class="row" id="styles"></div><span class="note" id="styleNote"></span></section>
-  <section><h2>Pacing</h2><div class="row" id="pacing"></div><span class="note" id="pacingNote"></span></section>
-  <section><h2>3 · Color grade</h2><div class="row" id="grades"></div><span class="note" id="gradeNote"></span></section>
+  <section><h2>Editing pace</h2><div class="row" id="pacing"></div><span class="note" id="pacingNote"></span></section>
+  <section><h2>Motion style</h2><div class="row" id="motions"></div>
+    <div class="row" id="zooms" style="margin-top:8px"></div><span class="note" id="motionNote"></span></section>
+  <section><h2>Transitions</h2><div class="row" id="transitions"></div>
+    <div class="row" id="intensities" style="margin-top:8px"></div><span class="note" id="transitionNote"></span></section>
+  <section><h2>3 · Color grade</h2><div class="row" id="grades"></div>
+    <div class="row" id="presets" style="margin-top:8px"></div><span class="note" id="gradeNote"></span>
+    <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">Fine-tune colour (exposure, contrast, temperature…)</summary>
+      <div class="row" id="protect" style="margin-top:10px"></div><div class="sliders" id="sliders"></div></details></section>
   <div class="grid2">
     <section><h2>4 · Format</h2><div class="row" id="formats"></div></section>
     <section><h2>5 · Length</h2><div class="row" id="lengths"></div></section>
@@ -198,7 +208,8 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
 const $ = (id) => document.getElementById(id);
 const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', length: 30, captions: true,
   end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg', music: false, intro: false,
-  slot: null, queue_post: false, letterbox: false, pacing: 'style', stabilize: false, brand_defaults: true };
+  slot: null, queue_post: false, letterbox: false, pacing: 'style', stabilize: false, brand_defaults: true,
+  motion: 'style', zoom: 'style', transition: 'style', transition_intensity: 'style', color_preset: null, adjust: {}, protect_colors: true };
 let DATA = null, JOB = null, POLL = null, PREV_STYLE = null;
 const MOVING = ['cinematic', 'dynamic', 'aesthetic'];   // styles cut to the music's beat
 const STYLE_NOTES = {
@@ -209,13 +220,41 @@ const STYLE_NOTES = {
   aesthetic: 'Soft and atmospheric: long shots, gentle dissolves, lifted blacks and a light glow.',
   talking_head: 'Keeps the speaker, removes dead air, retakes and filler words.' };
 const PACING_NOTES = {
+  very_slow: 'Long, atmospheric shots of 4–5s with slow dissolves. For stays, scenery and mood pieces.',
   smooth: 'Fixes "too jumpy": shots of 3s or more, a soft dissolve on every cut, the opening and final shots held.',
   balanced: 'The style exactly as designed.',
-  snappy: 'Quick 1–1.5s shots, mostly hard cuts with an occasional whip. Good for hype and fashion.',
+  dynamic: 'Short 1–2s clips, energetic, a transition only now and then.',
+  fast: 'Rapid 1s cuts on the music beat, clean hard cuts.',
+  snappy: 'Quick 1–1.5s shots, mostly hard cuts with an occasional whip.',
   style: 'The style exactly as designed.' };
+const MOTION_NOTES = {
+  style: "Uses the edit style's own camera movement.",
+  smooth_cinematic: 'Slow, eased push-in on every shot.', dynamic_movement: 'Stronger pushes in and out, one slowed hero beat (60fps clips).',
+  luxury_slowmo: 'Gentle push-ins and up to two slow-motion reveals (60fps clips).', cinematic_travel: 'Slow sideways drift with a gentle push, like a walkthrough.',
+  fashion_film: 'Confident push-ins with a slow-motion beat (60fps clips).', natural_lifestyle: 'Barely-there movement, natural and calm.',
+  static_product: 'No camera movement: the product stays still and sharp.' };
+const TRANSITION_NOTES = {
+  style: "Uses the edit style's own transitions.", clean_cuts: 'Straight cuts only. Often the most expensive-looking choice.',
+  cross_dissolve: 'One shot gently blends into the next.', smooth_motion: 'The next shot glides in.',
+  whip: 'A quick sideways smear between shots. Energetic.', speed_ramp: 'A quick zoom-through into the next shot.',
+  minimal: 'Only between story parts (hook → reveal → desire → proof → CTA). Clean cuts everywhere else.' };
+const INTENSITY_LABEL = { style: "Style's own", none: 'None', subtle: 'Subtle', moderate: 'Moderate', strong: 'Strong' };
+const ADJ_LABEL = { exposure: 'Exposure', contrast: 'Contrast', saturation: 'Saturation', temperature: 'Temperature',
+  highlights: 'Highlights', shadows: 'Shadows', vignette: 'Vignette', grain: 'Film grain' };
+function buildSliders() {
+  $('sliders').replaceChildren(...DATA.adjustments.map((k) => {
+    const v = el('span', { class: 'sub', text: String(S.adjust[k] || 0) });
+    const r = el('input', { type: 'range', min: (k === 'vignette' || k === 'grain') ? 0 : -100, max: 100, step: 5, value: S.adjust[k] || 0, 'aria-label': ADJ_LABEL[k] });
+    r.addEventListener('input', () => { const n = +r.value; if (n) S.adjust[k] = n; else delete S.adjust[k]; v.textContent = String(n); });
+    return el('label', { class: 'slider' }, el('span', { text: ADJ_LABEL[k] }), r, v);
+  }));
+}
 function applyBrand(x) {
   S.brand = x.id; S.end_card = !!x.cta; S.slot = x.slot_id; S.style = x.default_style; S.grade = x.default_grade;
   S.pacing = x.default_pacing || 'style'; S.letterbox = x.default_style === 'cinematic';
+  S.motion = x.default_motion || 'style'; S.transition = x.default_transition || 'style';
+  S.transition_intensity = x.default_transition_intensity || 'style'; S.color_preset = null; S.adjust = {};
+  if (DATA && $('sliders')) buildSliders();
   S.music = MOVING.includes(x.default_style) && !!x.music; PREV_STYLE = S.style;
   if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural';
 }
@@ -251,15 +290,27 @@ function render() {
     el('span', { class: 't', text: x.name }), el('span', { class: 'd', text: x.what }))));
   opts('styles', [{ id: 'hook_first', label: 'Hook-first reel' }, { id: 'product_showcase', label: 'Product showcase' }, { id: 'cinematic', label: 'Cinematic' }, { id: 'dynamic', label: 'Dynamic' }, { id: 'aesthetic', label: 'Aesthetic' }, { id: 'talking_head', label: 'Talking-head clean-up' }], 'style');
   $('styleNote').textContent = (b.identity ? b.name + ': ' + b.identity + '. ' : '') + (STYLE_NOTES[S.style] || '');
-  opts('pacing', [{ id: 'smooth', label: 'Smooth' }, { id: 'balanced', label: 'Balanced' }, { id: 'snappy', label: 'Snappy' }], 'pacing');
+  opts('pacing', [{ id: 'very_slow', label: 'Very slow' }, { id: 'smooth', label: 'Smooth' }, { id: 'balanced', label: 'Balanced' }, { id: 'dynamic', label: 'Dynamic' }, { id: 'fast', label: 'Fast' }], 'pacing');
   $('pacingNote').textContent = PACING_NOTES[S.pacing] || '';
+  opts('motions', [{ id: 'style', label: "Style's own" }, ...Object.entries(DATA.motions).map(([id, label]) => ({ id, label }))], 'motion');
+  opts('zooms', ['style', 'none', 'subtle', 'moderate', 'strong'].map((id) => ({ id, label: (id === 'style' ? 'Zoom: ' : '') + INTENSITY_LABEL[id] })), 'zoom');
+  $('motionNote').textContent = MOTION_NOTES[S.motion] || '';
+  opts('transitions', [{ id: 'style', label: "Style's own" }, ...Object.entries(DATA.transitions).map(([id, label]) => ({ id, label }))], 'transition');
+  opts('intensities', ['style', 'none', 'subtle', 'moderate', 'strong'].map((id) => ({ id, label: (id === 'style' ? 'Intensity: ' : '') + INTENSITY_LABEL[id] })), 'transition_intensity');
+  $('transitionNote').textContent = (TRANSITION_NOTES[S.transition] || '') + (S.transition_intensity === 'subtle' ? ' Subtle: a short one on every 3rd cut.' : S.transition_intensity === 'strong' ? ' Strong: on every cut.' : '');
   opts('grades', [{ id: 'leave', label: 'Leave it' }, { id: 'natural', label: 'Natural' },
     { id: 'look', label: (b.look_label || 'Brand') + ' look', off: !b.look, why: 'Set look: in brands/' + b.id + '/brand.yaml' },
     { id: 'cinematic', label: 'Cinematic film look' },
     { id: 'brand', label: 'Custom LUT', off: !b.has_lut, why: 'Add brands/' + b.id + '/grade.cube first' }], 'grade');
-  $('gradeNote').textContent = S.grade === 'look' ? 'Evens out the clips, then the ' + b.name + ' look: ' + (b.look_label || '') + '.'
+  const showPresets = S.grade === 'look' || S.grade === 'cinematic';
+  $('presets').style.display = showPresets ? '' : 'none';
+  if (showPresets) opts('presets', [{ id: null, label: (b.look_label || 'Brand') + ' (brand)' }, ...Object.entries(DATA.presets).map(([id, label]) => ({ id, label }))], 'color_preset');
+  $('protect').replaceChildren(
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.protect_colors), on: () => { S.protect_colors = !S.protect_colors; render(); } }, 'Keep product colours true'),
+    el('button', { type: 'button', class: 'opt', on: () => { S.adjust = {}; buildSliders(); } }, 'Reset sliders'));
+  $('gradeNote').textContent = (S.color_preset ? 'Preset: ' + DATA.presets[S.color_preset] + '. ' : '') + (S.grade === 'look' ? 'Evens out the clips, then the ' + b.name + ' look: ' + (b.look_label || '') + '.'
     : S.grade === 'cinematic' ? 'Even colour, the ' + (b.look_label ? b.look_label + ' look' : 'film colour') + ', then vignette and fine grain.'
-    : S.grade === 'brand' ? 'Your own LUT file.' : '';
+    : S.grade === 'brand' ? 'Your own LUT file.' : '') + (S.protect_colors ? ' Product colours are protected.' : '');
   opts('formats', [{ id: '9:16', label: '9:16' }, { id: '4:5', label: '4:5' }, { id: '1:1', label: '1:1' }, { id: '16:9', label: '16:9' }], 'format');
   opts('lengths', DATA.lengths.map((n) => ({ id: n, label: n + 's' })), 'length');
   opts('caps', [{ id: true, label: 'On · brand style' }, { id: false, label: 'Off' }], 'captions');
@@ -346,6 +397,9 @@ function render() {
     if (MOVING.includes(S.style)) st.push(STYLE_NOTES[S.style]);
     if (S.pacing === 'smooth' || S.pacing === 'snappy') st.push((S.pacing === 'smooth' ? 'Smooth' : 'Snappy') + ' pacing: ' + PACING_NOTES[S.pacing].charAt(0).toLowerCase() + PACING_NOTES[S.pacing].slice(1));
     if (S.stabilize) st.push('Steady the shaky clips');
+    if (S.motion !== 'style') st.push('Motion: ' + DATA.motions[S.motion] + (S.zoom !== 'style' ? ', ' + INTENSITY_LABEL[S.zoom].toLowerCase() + ' zoom' : ''));
+    if (S.transition !== 'style') st.push('Transitions: ' + DATA.transitions[S.transition] + (S.transition_intensity !== 'style' ? ', ' + INTENSITY_LABEL[S.transition_intensity].toLowerCase() : ''));
+    if (Object.keys(S.adjust).length) st.push('Fine-tune colour: ' + Object.entries(S.adjust).map(([k, v]) => ADJ_LABEL[k].toLowerCase() + ' ' + (v > 0 ? '+' : '') + v).join(', '));
     st.push((S.grade === 'leave' ? 'Keep the original colour' : S.grade === 'natural' ? 'Even out colour and exposure' : S.grade === 'cinematic' ? 'Even out colour, then add the film look' + (S.letterbox ? ' and cinema bars' : '') : S.grade === 'look' ? 'Even out colour, then the ' + b.look_label + ' look' : 'Apply your custom LUT') + ', reframe to ' + S.format);
     if (S.captions) st.push('Burn in captions inside the safe zones');
     if (S.end_card) st.push('Add the end card');
@@ -558,6 +612,7 @@ async function boot() {
     if (code === 200 && d.path) $('batchRoot').value = d.path;
   });
   applyBrand(brand());
+  buildSliders();
   chips(); history(); queue(); render(); folderChanged();
 }
 boot();

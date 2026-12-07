@@ -630,7 +630,7 @@ def test_luntian_defaults_to_cinematic_in_dashboard():
     assert (by["sb"]["default_style"], by["sb"]["look"]) == ("cinematic", "bold_street")
     assert (by["tgb"]["default_pacing"], by["tgb"]["look"]) == ("smooth", "champagne")
     assert (by["yani"]["default_style"], by["yani"]["default_pacing"]) == ("aesthetic", "smooth")
-    assert (by["aster"]["default_style"], by["aster"]["default_pacing"]) == ("dynamic", "snappy")
+    assert (by["aster"]["default_style"], by["aster"]["default_pacing"]) == ("dynamic", "dynamic")
     assert by["mhc"]["look"] == "bright_clean" and by["luntian"]["look"] == "earthy"
 
 
@@ -803,10 +803,73 @@ def test_every_brand_identity_renders(brand, fast_broll, quiet_broll, tmp_path):
     assert plan["look"]["name"] == config.load_brand(brand).look
     assert abs(res["verify"]["duration"] - plan["length"]["target"]) <= 1.5
     if plan["options"]["style"] in ("cinematic", "dynamic", "aesthetic"):
-        assert plan["music"]["file"] and plan["style"]["slowmo"]       # 60 fps clips → one slow-mo shot
+        assert plan["music"]["file"]
+        if config.load_brand(brand).raw.get("default_motion") in ("luxury_slowmo", "dynamic_movement", "fashion_film"):
+            assert plan["style"]["slowmo"]                               # 60 fps clips → slow-mo shot
         assert all(t.get("story") for t in plan["timeline"])
 
 
 def run_live(opts):
     from tygflow.pipeline import run
     return run(opts, dry_run=False, log_to_sheet=False)
+
+
+# ------------------------------------------------------------- phase B: motion, pace, transitions, colour
+
+def test_motion_zoom_and_transition_intensity():
+    r = config.load_platforms()
+    st = r.effective_style("cinematic", "balanced", "luxury_slowmo", "strong", "cross_dissolve", "subtle")
+    assert st["slowmo_shots"] == 2 and st["zoom"] == pytest.approx(0.064)
+    assert (st["transition"], st["transition_every"], st["transition_seconds"]) == ("crossfade", 3, 0.3)
+    assert r.effective_style("cinematic", motion="static_product")["push_in"] is False
+    assert r.effective_style("cinematic", transition="whip", intensity="strong")["transition_seconds"] <= 0.2
+    assert r.effective_style("cinematic", transition="cross_dissolve", intensity="none")["transition"] == "cut"
+    assert r.effective_style("hook_first", transition="clean_cuts")["transition_seconds"] == 0
+    vs = r.effective_style("cinematic", "very_slow")
+    assert vs["max_segment_seconds"] >= 4.5 and vs["transition_seconds"] == 0.8
+
+
+def test_colour_sliders_protect_product_colours():
+    from tygflow.looks import adjust_filter
+    assert adjust_filter({}) is None and adjust_filter({"contrast": 0}) is None
+    prot = adjust_filter({"saturation": 50, "temperature": 100})
+    assert "vibrance" in prot and "saturation=" not in prot and "mix=0.5" in prot and "temperature=5300" in prot
+    free = adjust_filter({"saturation": 50, "temperature": 100}, protect=False)
+    assert "saturation=1.3" in free and "temperature=4000" in free
+    assert "curves" in adjust_filter({"highlights": -30}) and "noise" in adjust_filter({"grain": 50})
+
+
+def test_bad_options_are_rejected(quiet_broll):
+    b, r = config.load_brand("sb"), config.load_platforms()
+    for kw in ({"motion": "wobble"}, {"transition": "spin"}, {"zoom": "max"}, {"color_preset": "neon"},
+               {"adjust": {"sparkle": 10}}, {"adjust": {"contrast": 500}}):
+        with pytest.raises(Exception):
+            config.validate_run(config.RunOptions(brand="sb", clips_dir=quiet_broll, end_card=False, **kw), b, r)
+
+
+def test_travel_drift_speed_ramp_minimal_and_sliders_in_graph():
+    p = _toy_plan(transition="zoom", transition_every=1, push_in=True, zoom=0.05, drift=True)
+    p["look"]["adjust"] = {"temperature": 30}
+    g = _graph(p)
+    assert "transition=zoomin" in g and "(iw-iw/zoom)*" in g and "1+0.05*" in g and "colortemperature" in g
+    m = _toy_plan(transition="crossfade", transition_every=1, story_only=True)
+    for i, t in enumerate(m["timeline"]):
+        t["story"] = ["hook", "hook", "reveal", "reveal", "desire", "desire"][i]
+    assert _graph(m).count("xfade") == 2          # only hook→reveal and reveal→desire
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+@pytest.mark.parametrize("motion,transition,pace", [("cinematic_travel", "speed_ramp", "very_slow"),
+                                                    ("dynamic_movement", "smooth_motion", "fast"),
+                                                    ("luxury_slowmo", "minimal", "smooth")])
+def test_phase_b_renders(motion, transition, pace, fast_broll, tmp_path):
+    opts = config.RunOptions(brand="tgb", clips_dir=fast_broll, out_dir=tmp_path / "runs", length=10,
+                             style="cinematic", grade="look", color_preset="warm_cinematic", pacing=pace,
+                             motion=motion, transition=transition, transition_intensity="moderate",
+                             adjust={"exposure": 10, "temperature": 20, "shadows": 15, "vignette": 30},
+                             music=True, end_card=False)
+    res = run_live(opts)
+    assert res["status"] == "success", res.get("error")
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    assert plan["look"]["name"] == "warm_cinematic" and plan["look"]["adjust"]["temperature"] == 20
+    assert abs(res["verify"]["duration"] - plan["length"]["target"]) <= 1.0
