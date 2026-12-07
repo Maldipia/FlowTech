@@ -109,6 +109,8 @@ def patch(wf: dict, mock: str, rows: list[dict] | None = None) -> dict:
                 a["value"] = {"sheet_id": "SHEET", "ig_user_id": "IGSB", "page_id": "PAGESB",
                               "supabase_url": mock, "graph": mock + "/graph",
                               "rupload": mock + "/rupload"}.get(a["name"], a["value"])
+        if n["type"] == "n8n-nodes-base.scheduleTrigger":      # `n8n execute` needs a manual trigger
+            n["type"], n["typeVersion"], n["parameters"] = "n8n-nodes-base.manualTrigger", 1, {}
         if n["name"] == "Wait 60s":
             n["parameters"]["amount"] = 1
     stubs = {
@@ -131,7 +133,7 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="n8n-live-"))
     env = {**os.environ, "N8N_USER_FOLDER": str(tmp), "N8N_DIAGNOSTICS_ENABLED": "false", "N8N_PORT": str(nport),
            "N8N_ENCRYPTION_KEY": "test-only-key", "N8N_RUNNERS_ENABLED": "false",
-           "N8N_SECURE_COOKIE": "false", "N8N_HIDE_USAGE_PAGE": "true", "DB_SQLITE_POOL_SIZE": "1"}
+           "N8N_SECURE_COOKIE": "false", "N8N_LISTEN_ADDRESS": "127.0.0.1", "N8N_HIDE_USAGE_PAGE": "true", "DB_SQLITE_POOL_SIZE": "1"}
     creds = [
         {"id": "flow-sb-intake", "name": "Flow SB intake secret", "type": "httpHeaderAuth",
          "data": {"name": "X-Flow-Secret", "value": "TEST-SECRET"}},
@@ -186,7 +188,8 @@ def main() -> int:
             check("token sent as header, never in URL", all(x["auth"] == "OAuth TEST-TOKEN" for x in LOG
                                                              if x["path"].startswith(("/graph", "/rupload")))
                   and not any("TEST-TOKEN" in x["path"] for x in LOG))
-            check("only the due SB row was posted", "Flow_sb_20991231_1" not in r.stdout and "Flow_tgb_1" not in json.dumps(LOG))
+            check("only the one due SB row was posted (not the future one, not another brand's)",
+                  paths.count(("POST", "/graph/IGSB/media")) == 1, paths)
             check("ended at Mark posted", '"marked": "posted"' in r.stdout or "posted" in r.stdout, r.stdout[-400:])
         elif label == "ig-error":
             check("IG ERROR -> nothing published", ("POST", "/graph/IGSB/media_publish") not in paths
@@ -204,8 +207,10 @@ def main() -> int:
     r = n8n(env, "import:workflow", f"--input={f}")
     assert r.returncode == 0, r.stderr[-800:]
     n8n(env, "update:workflow", "--id=intakesb", "--active=true")
+    start_log = (tmp / "start.log").open("w")
     proc = subprocess.Popen(["node", str(N8N_HOME / "node_modules/n8n/bin/n8n"), "start"], env=env,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            stdout=start_log, stderr=subprocess.STDOUT, text=True)
+    print("n8n start log:", tmp / "start.log")
     try:
         url = f"http://127.0.0.1:{nport}/webhook/flow-sb-intake"
 

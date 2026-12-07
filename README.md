@@ -75,10 +75,31 @@ Outputs go to `runs/<brand>/Flow_<brand>_<date>_<n>/`: `plan.json`, `captions.sr
 Every run also appends to `runs/flow_log.csv`; live runs append to the brand Sheet's
 `Flow Log` tab.
 
+## Captions, music, auto-post, batch, watch folder
+
+- **Post caption + hashtags** for every run (`post.txt` / `post.json` in the run folder): Hook → Body (2–3 lines)
+  → CTA → hashtags, in the brand's own voice from `brands/<id>/post.yaml`, one version per platform checked
+  against `platforms.yaml` limits. Slots: Mon product, Wed lifestyle, Fri promo, Sun community (`--slot`).
+  Instagram now allows max 5 hashtags, so the master post has 10 and the IG version is trimmed to 5.
+- **Licensed music** (`--music`): only tracks listed in `brands/<id>/music/licenses.yaml` with source, licence and
+  proof are used; unlisted files are skipped. The bed ducks under the voice and fades out.
+- **Brand intro** (`--intro`): `brands/<id>/intro.mp4` (under 3 s, set `intro: intro.mp4` in brand.yaml). Its
+  time comes out of the reel length. The outro is the end card (`end_card.template` for a designed one).
+- **Auto-post** (`--queue-post`, or **Queue to post** in the dashboard): hands the reel + captions to the brand's
+  own n8n flow, which posts Instagram + Facebook Reels on the slot. Setup: [n8n/README.md](n8n/README.md).
+- **Batch** (`python -m tygflow batch "<folder>"` or **Make all brands**): one sub-folder per brand id.
+- **Watch folder** (`python -m tygflow watch` or **Watch Drive folder**): Google Drive for desktop syncs
+  `My Drive/Flow Inbox`; drop a folder of clips into `Flow Inbox/sb/` and it is edited once it stops changing,
+  then moved to `_done/` or `_failed/` with `flow_result.json`. An optional `flow.yaml` in that folder overrides
+  options (e.g. `length: 15`, `slot: promo`, `music: true`).
+- **Google Sheets log**: `python -m tygflow sheets-setup --brand sb` creates the `Flow Log`, `Post Queue` and
+  `Flow Errors` tabs and writes a test row.
+
 ## Tests
 
 ```
 python -m pytest -q
+python scripts/n8n_live_test.py     # optional: runs the SB n8n flows in a real n8n vs mock Meta/Supabase
 ```
 
 ## Notes
