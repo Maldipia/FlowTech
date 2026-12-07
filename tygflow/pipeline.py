@@ -6,14 +6,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from . import endcard, plan as plan_mod, render, sheets_log
+from . import endcard, extras, plan as plan_mod, postcopy, publish, render, sheets_log
 from .config import RunOptions, load_brand, load_platforms, project_root, validate_run
 from .errors import FlowError, step
 
 
 def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None = None,
         bridge_factory: Callable[[], Any] | None = None, sheet_appender=None,
-        log_to_sheet: bool | None = None, progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+        log_to_sheet: bool | None = None, progress: Callable[[str], None] | None = None,
+        n8n_client_factory=None) -> dict[str, Any]:
     say = progress or (lambda msg: None)
     runs_root = opts.out_dir or (project_root() / "runs")
     run_id = plan_mod.new_run_id(opts.brand, runs_root)
@@ -60,16 +61,44 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
                 say("Burning in captions")
                 final = render.burn_captions(rendered, Path(the_plan["captions"]["ass"]),
                                              Path(the_plan["render"]["final"]))
+            if opts.music:
+                say("Adding licensed music")
+                with step("music"):
+                    tracks, _ = extras.licensed_tracks(brand)
+                    track = extras.pick_track(tracks, run_id, opts.music_track)
+                    result["music"] = {k: track.get(k) for k in ("file", "title", "source", "license", "proof")}
+                    final = extras.add_music(final, Path(track["path"]), out_dir / f"{run_id}_music.mp4")
+            if opts.intro:
+                say("Adding the brand intro")
+                final = extras.add_intro(brand, final, out_dir / f"{run_id}_post.mp4",
+                                         f["width"], f["height"], f["fps"])
             say("Checking the final file")
             result["verify"] = render.verify(final, width=f["width"], height=f["height"], fps=f["fps"],
                                              target=float(opts.length),
                                              tolerance=rules.cut["length_tolerance"])
             output = str(final)
             status = "success"
+        if opts.write_post:
+            say("Writing the post caption")
+            with step("post_copy"):
+                slot = opts.slot or postcopy.slot_from_label(brand.raw.get("default_slot"))
+                post = postcopy.compose(brand, rules, slot=slot, run_id=run_id,
+                                        hook_text=(the_plan.get("hook") or {}).get("text"))
+                result["post"] = {**postcopy.write(post, Path(the_plan["out_dir"])), "slot": slot,
+                                  "problems": post["problems"]}
+        if opts.queue_post and not dry_run:
+            say("Queueing the post")
+            copy = postcopy.load_copy(brand)
+            result["queued"] = publish.queue_post(
+                brand_id=brand.id, run_id=run_id, video=Path(output), post=post, runs_root=runs_root,
+                post_time=str(copy.get("post_time", "19:00")), tz=copy.get("timezone", "Asia/Manila"),
+                client_factory=n8n_client_factory)
     except FlowError as exc:
+        status = "failed"
         failed_step, err = exc.step, str(exc)
         result["error"] = {"step": exc.step, "message": exc.message, "hint": exc.hint}
     except Exception as exc:  # noqa: BLE001 — the error handler must catch everything
+        status = "failed"
         failed_step, err = "unknown", f"{type(exc).__name__}: {exc}"
         result["error"] = {"step": "unknown", "message": err, "hint": None}
     finally:

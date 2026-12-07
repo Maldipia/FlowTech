@@ -1,0 +1,585 @@
+{
+  "name": "Flow LUNTIAN · Intake",
+  "nodes": [
+    {
+      "id": "0a2b3117-521b-5749-a701-49de076d8aaa",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "flow-luntian-intake",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "flow-luntian-intake",
+          "name": "Flow LUNTIAN intake secret"
+        }
+      },
+      "webhookId": "64dd0835-51ce-5395-b378-9b2f0717c9b4"
+    },
+    {
+      "id": "4ae9a856-beac-5ab1-b5fb-d1658dcf660c",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9c561f12-a2a7-5e2b-a301-647d13850787",
+              "name": "brand",
+              "value": "luntian",
+              "type": "string"
+            },
+            {
+              "id": "1f6e18b6-d516-5596-b138-eb710a7bf548",
+              "name": "sheet_id",
+              "value": "CONFIG_SHEET_ID_LUNTIAN",
+              "type": "string"
+            },
+            {
+              "id": "97871e5e-2522-504c-9554-b090183ac47c",
+              "name": "ig_user_id",
+              "value": "CONFIG_IG_USER_ID_LUNTIAN",
+              "type": "string"
+            },
+            {
+              "id": "9f33181f-312f-5f73-b34f-b0626d45b1d1",
+              "name": "page_id",
+              "value": "CONFIG_PAGE_ID_LUNTIAN",
+              "type": "string"
+            },
+            {
+              "id": "b6c8f831-f22b-5b7f-8d5b-ad5ea1c2cc07",
+              "name": "supabase_url",
+              "value": "CONFIG_SUPABASE_URL",
+              "type": "string"
+            },
+            {
+              "id": "ee927926-3767-56c4-9c22-4eb5d7de110f",
+              "name": "bucket",
+              "value": "flow-reels",
+              "type": "string"
+            },
+            {
+              "id": "03752b0e-6a08-5bd9-97f6-154329260d42",
+              "name": "graph",
+              "value": "https://graph.facebook.com/v27.0",
+              "type": "string"
+            },
+            {
+              "id": "803eacbc-86c5-5de8-8c9b-a76039859193",
+              "name": "rupload",
+              "value": "https://rupload.facebook.com/video-upload/v27.0",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "946166cb-bf9f-5178-a49d-28576094be05",
+      "name": "Same brand?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "6b467da5-d39c-58c7-9964-d659b686cc0b",
+              "leftValue": "={{ $('Webhook').first().json.body.brand }}",
+              "rightValue": "luntian",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "84ee77a1-691b-584e-a282-ea60eb63bbb6",
+      "name": "Wrong brand",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        520
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": \"this flow only takes luntian\" } }}",
+        "options": {
+          "responseCode": 403
+        }
+      }
+    },
+    {
+      "id": "0b4f6eb3-9e18-5400-ac31-7621349b97d2",
+      "name": "Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "cab8d8a8-2470-5921-a092-92a8e2414df8",
+                    "leftValue": "={{ $('Webhook').first().json.body.action }}",
+                    "rightValue": "sign",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "sign"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "7fcccf62-00d2-5d9c-9c01-e72ed0342406",
+                    "leftValue": "={{ $('Webhook').first().json.body.action }}",
+                    "rightValue": "queue",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "queue"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "ffb0d575-7c9a-598f-9621-970c658ebcf2",
+      "name": "Sign upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.supabase_url }}/storage/v1/object/upload/sign/{{ $('Config').first().json.bucket }}/{{ $('Config').first().json.brand + '/' + $('Webhook').first().json.body.filename }}",
+        "authentication": "predefinedCredentialType",
+        "options": {
+          "timeout": 120000
+        },
+        "nodeCredentialType": "supabaseApi"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "flow-supabase",
+          "name": "Flow Supabase"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "914dc3f2-d0de-5b92-bf32-c9c7d971fad8",
+      "name": "Send upload URL",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"upload_url\": $('Config').first().json.supabase_url + '/storage/v1' + $json.url, \"video_url\": $('Config').first().json.supabase_url + '/storage/v1/object/public/' + $('Config').first().json.bucket + '/' + $('Config').first().json.brand + '/' + $('Webhook').first().json.body.filename } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "1693ea9c-9dd7-5464-a244-f5b26d5b3f7b",
+      "name": "Add to Post Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        400
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Post Queue"
+        },
+        "options": {},
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $('Webhook').first().json.body.run_id }}",
+            "brand": "={{ $('Webhook').first().json.body.brand }}",
+            "slot": "={{ $('Webhook').first().json.body.slot }}",
+            "scheduled_at": "={{ $('Webhook').first().json.body.scheduled_at }}",
+            "scheduled_unix": "={{ $('Webhook').first().json.body.scheduled_unix }}",
+            "video_url": "={{ $('Webhook').first().json.body.video_url }}",
+            "ig_caption": "={{ ($('Webhook').first().json.body.captions.instagram_reels || {}).caption || '' }}",
+            "fb_caption": "={{ ($('Webhook').first().json.body.captions.facebook_reels || {}).caption || '' }}",
+            "status": "queued"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "brand",
+              "displayName": "brand",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "slot",
+              "displayName": "slot",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "scheduled_at",
+              "displayName": "scheduled_at",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "scheduled_unix",
+              "displayName": "scheduled_unix",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "video_url",
+              "displayName": "video_url",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "ig_caption",
+              "displayName": "ig_caption",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "fb_caption",
+              "displayName": "fb_caption",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "ig_media_id",
+              "displayName": "ig_media_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            },
+            {
+              "id": "fb_video_id",
+              "displayName": "fb_video_id",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "required": false,
+              "display": true,
+              "removed": true
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googleApi": {
+          "id": "flow-luntian-sheets",
+          "name": "Flow LUNTIAN Google service account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "eb4b63e6-0d38-53dd-a2d3-cee84efa2a84",
+      "name": "Queued",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        380
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "b7492828-9b5b-5f58-8981-12653658deb7",
+      "name": "Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        560
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": $json.error ? JSON.stringify($json.error).slice(0, 300) : \"failed\" } }}",
+        "options": {
+          "responseCode": 502
+        }
+      }
+    },
+    {
+      "id": "dc34d3d6-0693-5d8d-a030-4ab07b8d02c1",
+      "name": "Unknown action",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        600
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"error\": \"unknown action\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Same brand?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Same brand?": {
+      "main": [
+        [
+          {
+            "node": "Action",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wrong brand",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action": {
+      "main": [
+        [
+          {
+            "node": "Sign upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add to Post Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign upload": {
+      "main": [
+        [
+          {
+            "node": "Send upload URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Post Queue": {
+      "main": [
+        [
+          {
+            "node": "Queued",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "timezone": "Asia/Manila",
+    "errorWorkflow": "CONFIG_ERROR_WORKFLOW_ID_LUNTIAN"
+  },
+  "active": false,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "generatedBy": "tygflow scripts/make_n8n.py"
+  }
+}

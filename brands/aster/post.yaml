@@ -1,0 +1,44 @@
+# AST3R post copy — English/Taglish, Gen Z. Hook = style + affordability.
+post_time: "21:00"
+timezone: Asia/Manila
+slots:
+  product:
+    hooks:
+      - "The fit that looks pricey but isn't. ✨"
+      - "New piece just dropped and it's giving. 💫"
+    body:
+      - "Style na hindi masakit sa wallet."
+      - "Mix, match, repeat."
+    cta: "Comment MINE to cop yours."
+    question: "Would you wear this? Yes or yes?"
+  lifestyle:
+    hooks:
+      - "POV: your OOTD is carrying the whole day. 💫"
+      - "Main character fit, budget-friendly."
+    body:
+      - "Easy pieces na pwedeng i-style many ways."
+      - "Because looking good shouldn't cost a fortune."
+    cta: "DM us to shop the look."
+    question: "Which vibe are you: clean, street, or soft?"
+  promo:
+    hooks:
+      - "Sale era activated. ✨"
+      - "Cute fits, cuter prices. 💸"
+    body:
+      - "Selected pieces on promo this week."
+      - "Grab yours before your size is gone."
+    cta: "Comment MINE + size to reserve."
+    question: "What piece should we put on sale next?"
+  community:
+    hooks:
+      - "Y'all ate with these fits. 🔥"
+      - "AST3R fam, thank you! 💫"
+    body:
+      - "Seeing you style our pieces is everything."
+      - "Tag us para ma-feature ka next."
+    cta: "Post your fit and tag us!"
+    question: "Who's your style inspo right now?"
+hashtags:
+  core: ["#AST3R", "#OOTDPH", "#AffordableFashionPH"]
+  pool: ["#GenZStyle", "#FashionPH", "#StreetStylePH", "#OOTD", "#BudgetFits", "#StyleInspo", "#ThriftyFits"]
+youtube_title: "{hook} | AST3R"

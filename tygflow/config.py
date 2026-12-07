@@ -202,6 +202,12 @@ class RunOptions:
     out_dir: Path | None = None
     fps: int | None = None
     engine: str = "ffmpeg"          # ffmpeg (free, default) | resolve (needs Studio)
+    music: bool = False             # licensed bed from brands/<id>/music (licenses.yaml)
+    music_track: str | None = None  # file or title; default = picked per run
+    intro: bool = False             # prepend brands/<id>/intro.mp4
+    slot: str | None = None         # product | lifestyle | promo | community (default: brand's)
+    write_post: bool = True         # write post.json/post.txt captions + hashtags
+    queue_post: bool = False        # hand the reel to the brand's n8n flow after render
 
 
 def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
@@ -230,5 +236,9 @@ def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
             f"{brand.name} has no end-card CTA yet [ASK PIA]",
             hint=f"set end_card.cta in brands/{brand.id}/brand.yaml, or run with --no-end-card",
         )
+    if opts.slot is not None and opts.slot not in ("product", "lifestyle", "promo", "community"):
+        raise ConfigError(f"unknown slot {opts.slot!r}", hint="use product, lifestyle, promo or community")
+    if opts.queue_post and not opts.write_post:
+        raise ConfigError("queue_post needs write_post (the captions go with the reel)")
     if not opts.clips_dir.is_dir():
         raise ConfigError(f"clip folder {opts.clips_dir} does not exist")

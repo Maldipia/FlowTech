@@ -1,0 +1,47 @@
+# SoleBlessing post copy — English/Taglish, hype. Hook = drop + COD.
+# Draft templates: edit freely. {hook_quote} = the line the reel opens with.
+post_time: "19:00"          # Asia/Manila
+timezone: Asia/Manila
+slots:
+  product:
+    hooks:
+      - "NEW DROP just landed. 🔥"
+      - "Fresh pair, fresh drop. Sino may size? 👀"
+      - "This one won't stay long sa shelf. 🔥"
+    body:
+      - "100% legit, checked pair by pair."
+      - "Limited sizes lang, first come first served."
+      - "COD available nationwide. Bayad pag dating."
+    cta: "Comment SIZE + your city para ma-reserve. DM for COD."
+    question: "Anong size mo para sa drop na ito?"
+  lifestyle:
+    hooks:
+      - "Fit check, sneaker edition. 👟"
+      - "Your rotation needs this pair."
+    body:
+      - "Clean on jeans, clean on shorts."
+      - "Legit pairs only, curated for everyday wear."
+    cta: "DM us to cop. COD available."
+    question: "Which fit would you rock this with?"
+  promo:
+    hooks:
+      - "SALE DROP. Legit pairs, lower price. 🔥"
+      - "Promo alert: COD + legit + sulit."
+    body:
+      - "Selected pairs on promo this week only."
+      - "Legit guaranteed. COD available nationwide."
+    cta: "Comment MINE + size before it's gone."
+    question: "Which pair should we drop next on sale?"
+  community:
+    hooks:
+      - "Real buyers, real pairs. Salamat, Blessers! 🙏"
+      - "Another legit pair delivered. 📦"
+    body:
+      - "Thank you for trusting SoleBlessing."
+      - "Tag us when your pair arrives, ifefeature ka namin."
+    cta: "Share your unboxing and tag us!"
+    question: "What pair are you hunting next?"
+hashtags:
+  core: ["#SoleBlessing", "#LegitFreshYours", "#SneakersPH"]
+  pool: ["#SneakerheadsPH", "#LegitCheck", "#CODPhilippines", "#KicksPH", "#SneakerDrop", "#OOTDph", "#NikePH"]
+youtube_title: "{hook} | SoleBlessing"

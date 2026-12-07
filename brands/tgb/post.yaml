@@ -1,0 +1,44 @@
+# The Gold Blessing post copy — Taglish, aspirational. Hook = dream piece + layaway.
+post_time: "20:00"
+timezone: Asia/Manila
+slots:
+  product:
+    hooks:
+      - "Ang dream piece mo, abot-kamay na. ✨"
+      - "Gold na pang-forever, ito na 'yon. ✨"
+    body:
+      - "Real gold, trusted since 2016."
+      - "Layaway available: 10% monthly, pwede na!"
+    cta: "Message us para i-reserve ang piece mo."
+    question: "Anong piece ang dream mo this year?"
+  lifestyle:
+    hooks:
+      - "Gold that goes with every moment. ✨"
+      - "Everyday ganda, gold edition."
+    body:
+      - "Pang-araw-araw o pang-special occasion, bagay lahat."
+      - "Investment na, pampaganda pa."
+    cta: "Send us a message to see more pieces."
+    question: "Pang-everyday o pang-special, alin ang pipiliin mo?"
+  promo:
+    hooks:
+      - "Dream piece mo, hulugan na. ✨"
+      - "10% monthly, pwede na! ✨"
+    body:
+      - "Start your layaway ngayon, iuwi mo pag fully paid."
+      - "Real gold, trusted since 2016."
+    cta: "Message us now para ma-start ang layaway mo."
+    question: "Ano ang unang piece na ilalayaway mo?"
+  community:
+    hooks:
+      - "Isa na namang dream piece, fully paid! 🎉"
+      - "Salamat sa tiwala since 2016. 🙏"
+    body:
+      - "Every piece has a story, and we're honored to be part of yours."
+      - "Congrats sa lahat ng nakatapos ng layaway!"
+    cta: "Share your TGB piece and tag us!"
+    question: "Para kanino ang susunod mong gold piece?"
+hashtags:
+  core: ["#TheGoldBlessing", "#GoldLayaway", "#RealGoldPH"]
+  pool: ["#GoldJewelryPH", "#LayawayPH", "#InvestmentPiece", "#DreamPiece", "#GoldPH", "#SinceSixteen", "#AlahasPH"]
+youtube_title: "{hook} | The Gold Blessing"

@@ -1,0 +1,508 @@
+"""Post copy, music + intro, auto-post queue, batch, watch folder, Sheets setup, n8n flows."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+import yaml
+
+from tygflow import batch as batch_mod, config, copyrules, extras, postcopy, publish, sheets_log
+from tygflow.errors import ConfigError, FlowError
+
+ROOT = Path(__file__).resolve().parent.parent
+MNL = ZoneInfo("Asia/Manila")
+HAS_FFMPEG = bool(shutil.which("ffmpeg"))
+
+
+@pytest.fixture
+def flow_root(tmp_path, monkeypatch):
+    """A private copy of the brand config, so tests can add music/intros."""
+    root = tmp_path / "root"
+    shutil.copytree(ROOT / "brands", root / "brands")
+    shutil.copy(ROOT / "platforms.yaml", root / "platforms.yaml")
+    monkeypatch.setenv("FLOW_ROOT", str(root))
+    return root
+
+
+# ------------------------------------------------------------- post copy
+
+@pytest.mark.parametrize("brand", config.BRAND_IDS)
+@pytest.mark.parametrize("slot", postcopy.SLOTS)
+def test_every_brand_slot_passes_platform_rules(brand, slot):
+    b = config.load_brand(brand)
+    rules = config.load_platforms()
+    post = postcopy.compose(b, rules, slot=slot, run_id=f"Flow_{brand}_20261207_1",
+                            hook_text="Legit pair, 4500 pesos lang")
+    assert post["problems"] == {}, post["problems"]
+    # structure: Hook -> Body (2-3 lines) -> CTA -> hashtags
+    parts = post["master"].split("\n\n")
+    assert parts[0] == post["hook"]
+    assert 2 <= len(parts[1].splitlines()) <= 3
+    assert parts[2] == post["cta"]
+    assert 5 <= len(copyrules.hashtags(parts[3])) <= 10
+    for pid, e in post["platforms"].items():
+        assert copyrules.check_post(pid, rules.platforms, e["caption"], title=e.get("title")) == []
+
+
+def test_brand_voices_never_mix():
+    """No brand's hashtags or CTA show up in another brand's copy."""
+    rules = config.load_platforms()
+    own = {b: postcopy.load_copy(config.load_brand(b)) for b in config.BRAND_IDS}
+    for b in config.BRAND_IDS:
+        post = postcopy.compose(config.load_brand(b), rules, slot="promo", run_id="x")
+        text = json.dumps(post, ensure_ascii=False)
+        for other in config.BRAND_IDS:
+            if other == b:
+                continue
+            for tag in own[other]["hashtags"]["core"][:1]:
+                assert tag not in text, f"{other} hashtag {tag} leaked into {b}"
+
+
+def test_slot_from_cadence_label():
+    assert postcopy.slot_from_label("Mon · Product") == "product"
+    assert postcopy.slot_from_label("Wed · Lifestyle") == "lifestyle"
+    assert postcopy.slot_from_label("Fri · Promo") == "promo"
+    assert postcopy.slot_from_label(None) == "product"
+
+
+def test_bad_copy_is_refused():
+    with pytest.raises(ConfigError, match="question"):
+        postcopy.validate_copy("sb", {"slots": {s: {"hooks": ["h"], "body": ["a", "b"], "cta": "c",
+                                                    "question": "no question mark"} for s in postcopy.SLOTS},
+                                      "hashtags": {"core": ["#a", "#b", "#c", "#d", "#e"]}})
+
+
+def test_threads_and_youtube_versions():
+    b, rules = config.load_brand("sb"), config.load_platforms()
+    post = postcopy.compose(b, rules, slot="product", run_id="Flow_sb_1")
+    th = post["platforms"]["threads"]["caption"]
+    assert len(th) <= 500 and copyrules.HASHTAG.sub("", th).rstrip().endswith("?")
+    assert len(copyrules.hashtags(th)) <= 1
+    yt = post["platforms"]["youtube_shorts"]
+    assert yt["title"] and len(yt["title"]) <= 100 and len(copyrules.hashtags(yt["caption"])) <= 3
+
+
+def test_post_files_written(tmp_path):
+    post = postcopy.compose(config.load_brand("tgb"), config.load_platforms(), slot="promo", run_id="r")
+    out = postcopy.write(post, tmp_path)
+    assert "10% monthly" in Path(out["txt"]).read_text() or "pwede na" in Path(out["txt"]).read_text()
+    assert json.loads(Path(out["json"]).read_text())["brand"] == "tgb"
+
+
+# -------------------------------------------------------------- schedule
+
+def test_next_slot_follows_cadence_and_skips_taken():
+    mon = dt.datetime(2026, 12, 7, 9, 0, tzinfo=MNL)          # a Monday
+    assert publish.next_slot("product", post_time="19:00", now=mon).isoformat() == "2026-12-07T19:00:00+08:00"
+    assert publish.next_slot("lifestyle", now=mon).date().isoformat() == "2026-12-09"
+    assert publish.next_slot("promo", now=mon).date().isoformat() == "2026-12-11"
+    assert publish.next_slot("community", now=mon).date().isoformat() == "2026-12-13"
+    late = dt.datetime(2026, 12, 7, 18, 45, tzinfo=MNL)       # too close to 19:00
+    assert publish.next_slot("product", post_time="19:00", now=late).date().isoformat() == "2026-12-14"
+    assert publish.next_slot("product", now=mon, taken={"2026-12-07"}).date().isoformat() == "2026-12-14"
+
+
+# ------------------------------------------------------------ queue (n8n)
+
+class FakeN8n:
+    def __init__(self, url, secret, *, fail_upload=False, ok=True):
+        self.url, self.secret, self.calls, self.uploads = url, secret, [], []
+        self.fail_upload, self.ok = fail_upload, ok
+
+    def call(self, body):
+        self.calls.append(body)
+        if body["action"] == "sign":
+            return {"upload_url": "https://x.supabase.co/storage/v1/object/upload/sign/flow-reels/sb/a.mp4?token=t",
+                    "video_url": "https://x.supabase.co/storage/v1/object/public/flow-reels/sb/a.mp4"}
+        return {"ok": self.ok}
+
+    def upload(self, url, video):
+        if self.fail_upload:
+            raise FlowError("post_upload", "upload failed 500")
+        self.uploads.append((url, video))
+
+
+def _post():
+    return postcopy.compose(config.load_brand("sb"), config.load_platforms(), slot="product", run_id="Flow_sb_1")
+
+
+def test_queue_post_signs_uploads_and_queues(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOW_N8N_URL_SB", "https://n8n.example/webhook/flow-sb-intake")
+    monkeypatch.setenv("FLOW_N8N_SECRET_SB", "s3cret")
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    made = []
+
+    def factory(url, secret):
+        made.append(FakeN8n(url, secret))
+        return made[-1]
+
+    entry = publish.queue_post(brand_id="sb", run_id="Flow_sb_1", video=video, post=_post(), runs_root=tmp_path,
+                               post_time="19:00", tz="Asia/Manila", client_factory=factory)
+    f = made[0]
+    assert f.secret == "s3cret" and [c["action"] for c in f.calls] == ["sign", "queue"]
+    q = f.calls[1]
+    assert q["brand"] == "sb" and set(q["captions"]) == {"instagram_reels", "facebook_reels"}
+    assert q["video_url"].endswith("/sb/a.mp4") and entry["status"] == "queued"
+    assert dt.datetime.fromisoformat(q["scheduled_at"]).weekday() == 0          # product -> Monday
+    # the same run can't be queued twice; a second reel takes the next free Monday
+    with pytest.raises(FlowError, match="already queued"):
+        publish.queue_post(brand_id="sb", run_id="Flow_sb_1", video=video, post=_post(), runs_root=tmp_path,
+                           post_time="19:00", tz="Asia/Manila", client_factory=factory)
+    e2 = publish.queue_post(brand_id="sb", run_id="Flow_sb_2", video=video, post=_post(), runs_root=tmp_path,
+                            post_time="19:00", tz="Asia/Manila", client_factory=factory)
+    assert e2["scheduled_at"][:10] != entry["scheduled_at"][:10]
+
+
+def test_queue_post_failures_are_recorded(tmp_path, monkeypatch):
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    monkeypatch.delenv("FLOW_N8N_URL_SB", raising=False)
+    monkeypatch.setattr(publish.secrets, "get", lambda name, **k: None)
+    with pytest.raises(FlowError, match="no n8n flow"):
+        publish.queue_post(brand_id="sb", run_id="r1", video=video, post=_post(), runs_root=tmp_path,
+                           post_time="19:00", tz="Asia/Manila")
+    monkeypatch.setattr(publish.secrets, "get", lambda name, **k: "set")
+    with pytest.raises(FlowError) as e:
+        publish.queue_post(brand_id="sb", run_id="r2", video=video, post=_post(), runs_root=tmp_path,
+                           post_time="19:00", tz="Asia/Manila",
+                           client_factory=lambda u, s: FakeN8n(u, s, fail_upload=True))
+    assert e.value.step == "post_upload"
+    q = publish.load_queue(tmp_path, "sb")
+    assert q[-1]["status"] == "failed" and "upload failed" in q[-1]["error"]
+    # a failed attempt doesn't block that day
+    assert publish.taken_days(q) == set()
+
+
+def test_n8n_client_sends_secret_header():
+    class S:
+        def __init__(self):
+            self.sent = []
+
+        def post(self, url, json, headers, timeout):
+            self.sent.append((url, json, headers))
+
+            class R:
+                status_code = 200
+                text = "{}"
+
+                def json(self):
+                    return {"ok": True}
+            return R()
+
+    s = S()
+    c = publish.N8nClient("https://n8n/webhook/x", "abc", session=s)
+    assert c.call({"action": "queue"}) == {"ok": True}
+    assert s.sent[0][2] == {"X-Flow-Secret": "abc"}
+
+
+# --------------------------------------------------------- music + intro
+
+def _tone(path: Path, secs: float = 4.0):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=330:duration={secs}",
+                    str(path)], check=True)
+
+
+def test_only_licensed_tracks_are_used(flow_root):
+    b = config.load_brand("sb")
+    d = extras.music_dir(b)
+    d.mkdir(exist_ok=True)
+    (d / "ok.mp3").write_bytes(b"x")
+    (d / "nolicence.mp3").write_bytes(b"x")
+    (d / "half.mp3").write_bytes(b"x")
+    (d / "licenses.yaml").write_text(yaml.safe_dump({"tracks": [
+        {"file": "ok.mp3", "title": "OK", "source": "Epidemic Sound", "license": "Personal", "proof": "inv 1"},
+        {"file": "half.mp3", "source": "?", "license": "", "proof": ""},
+        {"file": "gone.mp3", "source": "a", "license": "b", "proof": "c"}]}))
+    tracks, problems = extras.licensed_tracks(b)
+    assert [t["file"] for t in tracks] == ["ok.mp3"]
+    joined = " ".join(problems)
+    assert "nolicence.mp3: no licence entry" in joined and "half.mp3" in joined and "gone.mp3" in joined
+    assert extras.pick_track(tracks, "r")["file"] == "ok.mp3"
+    with pytest.raises(FlowError, match="not in this brand"):
+        extras.pick_track(tracks, "r", "nolicence.mp3")
+    with pytest.raises(FlowError, match="no licensed music"):
+        extras.pick_track([], "r")
+
+
+def test_music_graph_ducks_under_voice(tmp_path):
+    cmd = extras.music_cmd(tmp_path / "in.mp4", tmp_path / "m.mp3", tmp_path / "o.mp4", 30.0)
+    g = cmd[cmd.index("-filter_complex") + 1]
+    assert "sidechaincompress" in g and "afade=t=out:st=28.500" in g and "-stream_loop" in cmd
+    assert cmd[cmd.index("-t") + 1] == "30.000" and "copy" in cmd
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_add_music_and_intro_real_files(flow_root, tmp_path):
+    b = config.load_brand("sb")
+    src = tmp_path / "reel.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30:duration=5",
+                    "-f", "lavfi", "-i", "sine=frequency=800:duration=5", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", str(src)], check=True)
+    track = tmp_path / "bed.mp3"
+    _tone(track, 2.0)                       # shorter than the reel: must loop
+    out = extras.add_music(src, track, tmp_path / "music.mp4")
+    from tygflow import media
+    info = media.ffprobe(out)
+    assert abs(float(info["format"]["duration"]) - 5.0) < 0.2
+    intro = b.dir / "intro.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:size=720x1280:rate=25:duration=1.5",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(intro)], check=True)   # no audio, other size/fps
+    raw = yaml.safe_load((b.dir / "brand.yaml").read_text())
+    raw["intro"] = "intro.mp4"
+    (b.dir / "brand.yaml").write_text(yaml.safe_dump(raw, allow_unicode=True))
+    b = config.load_brand("sb")
+    assert abs(extras.intro_seconds(b) - 1.5) < 0.05
+    final = extras.add_intro(b, out, tmp_path / "post.mp4", 1080, 1920, 30)
+    info = media.ffprobe(final)
+    v = next(s for s in info["streams"] if s["codec_type"] == "video")
+    assert (v["width"], v["height"]) == (1080, 1920)
+    assert abs(float(info["format"]["duration"]) - 6.5) < 0.25
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_long_intro_refused(flow_root, tmp_path):
+    b = config.load_brand("sb")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:size=320x568:rate=30:duration=4",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(b.dir / "intro.mp4")], check=True)
+    raw = yaml.safe_load((b.dir / "brand.yaml").read_text())
+    raw["intro"] = "intro.mp4"
+    (b.dir / "brand.yaml").write_text(yaml.safe_dump(raw, allow_unicode=True))
+    with pytest.raises(FlowError, match="under 3s"):
+        extras.intro_seconds(config.load_brand("sb"))
+
+
+# ------------------------------------------------- full run: music + post
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_full_run_with_music_intro_caption_and_queue(sb_samples, flow_root, tmp_path, monkeypatch):
+    from tygflow import media
+    from tygflow.pipeline import run
+    b = config.load_brand("sb")
+    d = extras.music_dir(b)
+    d.mkdir(exist_ok=True)
+    _tone(d / "bed.mp3", 3.0)
+    (d / "licenses.yaml").write_text(yaml.safe_dump({"tracks": [
+        {"file": "bed.mp3", "title": "Test bed", "source": "own", "license": "made in-house", "proof": "test"}]}))
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=orange:size=1080x1920:rate=30:duration=1",
+                    "-f", "lavfi", "-i", "sine=frequency=500:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-shortest", str(b.dir / "intro.mp4")], check=True)
+    raw = yaml.safe_load((b.dir / "brand.yaml").read_text())
+    raw["intro"] = "intro.mp4"
+    (b.dir / "brand.yaml").write_text(yaml.safe_dump(raw, allow_unicode=True))
+    monkeypatch.setenv("FLOW_N8N_URL_SB", "https://n8n.example/webhook/flow-sb-intake")
+    monkeypatch.setenv("FLOW_N8N_SECRET_SB", "s")
+    fakes = []
+    runs = tmp_path / "runs"
+    opts = config.RunOptions(brand="sb", clips_dir=sb_samples, out_dir=runs, length=15, music=True, intro=True,
+                             queue_post=True)
+    res = run(opts, dry_run=False, log_to_sheet=False,
+              n8n_client_factory=lambda u, s: fakes.append(FakeN8n(u, s)) or fakes[-1])
+    assert res["status"] == "success", res.get("error")
+    assert res["output"].endswith("_post.mp4")
+    assert abs(res["verify"]["duration"] - 15) <= 1.5          # intro came out of the budget
+    assert res["music"]["file"] == "bed.mp3"
+    assert Path(res["post"]["txt"]).exists() and res["post"]["problems"] == {}
+    assert res["queued"]["status"] == "queued" and fakes[0].uploads[0][1] == Path(res["output"])
+    info = media.ffprobe(Path(res["output"]))
+    assert any(s["codec_type"] == "audio" for s in info["streams"])
+
+
+def test_dry_run_writes_post_copy(sb_samples, tmp_path):
+    from tygflow.pipeline import run
+    res = run(config.RunOptions(brand="sb", clips_dir=sb_samples, out_dir=tmp_path / "runs", slot="promo"),
+              dry_run=True)
+    assert res["status"] == "dry-run" and res["post"]["slot"] == "promo"
+    assert "queued" not in res
+
+
+# ------------------------------------------------------- batch + watch
+
+def _fake_runner(calls, fail=()):
+    def run(opts, dry_run, progress=None, **kw):
+        calls.append((opts.brand, opts.clips_dir, opts.length, opts.music))
+        if opts.brand in fail:
+            return {"status": "failed", "run_id": "x", "error": {"step": "render", "message": "boom"}}
+        return {"status": "dry-run" if dry_run else "success", "run_id": f"Flow_{opts.brand}_1", "output": "o.mp4"}
+    return run
+
+
+def test_batch_runs_each_brand_on_its_own_folder(tmp_path):
+    for b in ("sb", "tgb", "yani"):
+        (tmp_path / b).mkdir()
+    (tmp_path / "sb" / "a.mp4").write_bytes(b"x")
+    (tmp_path / "tgb" / "b.MOV").write_bytes(b"x")
+    (tmp_path / "yani" / "notes.txt").write_text("no clips")
+    calls = []
+    res = batch_mod.batch(tmp_path, base={"length": 15, "music": True, "bogus": 1},
+                          runner=_fake_runner(calls, fail={"tgb"}))
+    assert [(c[0], c[1].name) for c in calls] == [("tgb", "tgb"), ("sb", "sb")] or \
+        sorted((c[0], c[1].name) for c in calls) == [("sb", "sb"), ("tgb", "tgb")]
+    assert all(c[1].name == c[0] for c in calls)                # brand isolation
+    assert all(c[2] == 15 and c[3] is True for c in calls)
+    assert res["done"] == ["sb"] and res["failed"] == ["tgb"]
+    assert set(res["skipped"]) == {"mhc", "yani", "luntian", "aster"}
+
+
+def test_watch_waits_for_folder_to_settle_then_moves_it(tmp_path):
+    inbox = tmp_path / "Flow Inbox"
+    batch_mod.init_inbox(inbox)
+    job = inbox / "sb" / "drop-1"
+    job.mkdir()
+    (job / "clip.mp4").write_bytes(b"x")
+    (job / "flow.yaml").write_text("length: 45\nslot: promo\n")
+    now = [job.joinpath("clip.mp4").stat().st_mtime + 5]
+    calls = []
+    w = batch_mod.Watcher(inbox, settle=60, runner=_fake_runner(calls), clock=lambda: now[0])
+    assert w.tick() == []                        # first look
+    assert w.tick() == []                        # unchanged but too recent
+    now[0] += 120
+    (job / "clip2.mp4").write_bytes(b"xx")       # still syncing: changed -> wait
+    assert w.tick() == []
+    now[0] += 120
+    done = w.tick()
+    assert len(done) == 1 and calls[0][0] == "sb" and calls[0][2] == 45
+    assert not job.exists()
+    moved = inbox / "_done" / "sb" / "drop-1"
+    assert json.loads((moved / "flow_result.json").read_text())["status"] == "success"
+
+
+def test_watch_moves_failures_and_bad_options_aside(tmp_path):
+    inbox = tmp_path / "in"
+    batch_mod.init_inbox(inbox)
+    for name, cfg in (("bad-opts", "colour: pink\n"), ("boom", "")):
+        j = inbox / "tgb" / name
+        j.mkdir()
+        (j / "c.mp4").write_bytes(b"x")
+        (j / "flow.yaml").write_text(cfg)
+    t = [1e12]
+    w = batch_mod.Watcher(inbox, settle=0, runner=_fake_runner([], fail={"tgb"}), clock=lambda: t[0])
+    w.tick()
+    out = w.tick()
+    assert {e["job"] for e in out} == {"bad-opts", "boom"}
+    for name in ("bad-opts", "boom"):
+        r = json.loads((inbox / "_failed" / "tgb" / name / "flow_result.json").read_text())
+        assert r["status"] == "failed"
+    assert "unknown option" in json.dumps(json.loads(
+        (inbox / "_failed" / "tgb" / "bad-opts" / "flow_result.json").read_text()))
+
+
+# -------------------------------------------------------------- sheets
+
+def test_sheets_setup_plan():
+    add, headers = sheets_log.plan_setup({})
+    assert add == ["Flow Log", "Post Queue", "Flow Errors"] and set(headers) == set(add)
+    add, headers = sheets_log.plan_setup({"Flow Log": sheets_log.COLUMNS, "Post Queue": []})
+    assert add == ["Flow Errors"] and set(headers) == {"Post Queue", "Flow Errors"}
+    with pytest.raises(ValueError, match="different header"):
+        sheets_log.plan_setup({"Flow Log": ["Name", "Phone"]})
+
+
+def test_sheets_setup_calls_api():
+    class R:
+        def __init__(self, data=None):
+            self.data = data or {}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.data
+
+    class S:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, timeout):
+            self.calls.append(("GET", url))
+            if "fields=sheets" in url:
+                return R({"sheets": [{"properties": {"title": "Flow Log"}}]})
+            return R({"values": [sheets_log.COLUMNS]})
+
+        def post(self, url, json, timeout):
+            self.calls.append(("POST", url, json))
+            return R()
+
+        def put(self, url, json, timeout):
+            self.calls.append(("PUT", url, json))
+            return R()
+
+    s = S()
+    res = sheets_log.setup("SHEET", "creds.json", session=s)
+    assert res["added_tabs"] == ["Post Queue", "Flow Errors"]
+    adds = [c for c in s.calls if c[0] == "POST"][0][2]["requests"]
+    assert [a["addSheet"]["properties"]["title"] for a in adds] == ["Post Queue", "Flow Errors"]
+    puts = [c for c in s.calls if c[0] == "PUT"]
+    assert len(puts) == 2 and puts[0][2]["values"][0] == sheets_log.QUEUE_COLUMNS
+
+
+# ---------------------------------------------------------------- n8n
+
+N8N = ROOT / "n8n"
+
+
+def _flows():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import make_n8n
+    return make_n8n
+
+
+def test_n8n_files_are_up_to_date(tmp_path):
+    m = _flows()
+    m.build_all(tmp_path)
+    for p in tmp_path.rglob("*.json"):
+        committed = N8N / p.relative_to(tmp_path)
+        assert committed.exists() and committed.read_text() == p.read_text(), \
+            f"{committed} is stale: run python scripts/make_n8n.py"
+
+
+@pytest.mark.parametrize("brand", config.BRAND_IDS)
+def test_n8n_flows_are_brand_isolated_and_wired(brand):
+    files = sorted((N8N / brand).glob("*.json"))
+    assert [f.name for f in files] == [f"flow-{brand}-{k}.json" for k in ("errors", "intake", "publisher")]
+    for f in files:
+        text = f.read_text()
+        wf = json.loads(text)
+        names = {n["name"] for n in wf["nodes"]}
+        assert len(names) == len(wf["nodes"])
+        for src, c in wf["connections"].items():
+            assert src in names
+            for outs in c["main"]:
+                for t in outs:
+                    assert t["node"] in names
+        # every node except the trigger is reachable
+        targets = {t["node"] for c in wf["connections"].values() for outs in c["main"] for t in outs}
+        triggers = {n["name"] for n in wf["nodes"] if n["type"].endswith(("webhook", "scheduleTrigger", "errorTrigger"))}
+        assert names - targets == triggers
+        # no tokens; credentials only by this brand's name
+        assert "EAA" not in text and "access_token" not in text
+        for n in wf["nodes"]:
+            for cred in (n.get("credentials") or {}).values():
+                assert cred["name"] == "Flow Supabase" or brand.upper() in cred["name"]
+        for other in config.BRAND_IDS:
+            if other != brand:
+                assert f"flow-{other}-" not in text
+        # error handler on every flow
+        if "errors" not in f.name:
+            assert wf["settings"]["errorWorkflow"].endswith(brand.upper())
+            for n in wf["nodes"]:
+                if n["type"].endswith(("httpRequest",)) or n["name"].startswith("Add to"):
+                    assert n.get("onError") == "continueErrorOutput", n["name"]
+                    assert len(wf["connections"][n["name"]]["main"]) == 2
+
+
+def test_publisher_uses_graph_v27_reels_flow():
+    wf = json.loads((N8N / "sb" / "flow-sb-publisher.json").read_text())
+    text = json.dumps(wf)
+    for must in ("v27.0", "media_type", "REELS", "media_publish", "video_reels", "upload_phase", "file_url",
+                 "PUBLISHED", "status_code"):
+        assert must in text
+    order = [n["name"] for n in wf["nodes"]]
+    assert order.index("IG container") < order.index("IG publish") < order.index("FB start") < order.index("FB publish")

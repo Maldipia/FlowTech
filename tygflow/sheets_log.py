@@ -86,3 +86,59 @@ def log(row: list[str], *, sheet_id: str | None, runs_root: Path, to_sheet: bool
     except Exception as exc:  # noqa: BLE001
         result["sheet_error"] = f"{type(exc).__name__}: {exc}"
     return result
+
+
+# ------------------------------------------------------------ setup / check
+
+QUEUE_TAB = "Post Queue"
+QUEUE_COLUMNS = ["run_id", "brand", "slot", "scheduled_at", "scheduled_unix", "video_url",
+                 "ig_caption", "fb_caption", "status", "ig_media_id", "fb_video_id", "posted_at", "error"]
+ERROR_TAB = "Flow Errors"
+ERROR_COLUMNS = ["timestamp", "workflow", "node", "message", "execution_url"]
+TABS = {TAB: COLUMNS, QUEUE_TAB: QUEUE_COLUMNS, ERROR_TAB: ERROR_COLUMNS}
+
+
+def _session(creds_path: str):
+    from google.auth.transport.requests import AuthorizedSession  # type: ignore
+    from google.oauth2 import service_account  # type: ignore
+    creds = service_account.Credentials.from_service_account_file(
+        creds_path, scopes=["https://www.googleapis.com/auth/spreadsheets"])
+    return AuthorizedSession(creds), creds.service_account_email
+
+
+def plan_setup(existing: dict[str, list[str]]) -> tuple[list[str], dict[str, list[str]]]:
+    """Given {tab: header row (maybe empty)}, return (tabs to add, {tab: header to write})."""
+    add = [t for t in TABS if t not in existing]
+    headers = {t: cols for t, cols in TABS.items() if t in add or not existing.get(t)}
+    for t, cols in TABS.items():
+        cur = existing.get(t) or []
+        if cur and cur != cols[:len(cur)]:
+            raise ValueError(f"tab {t!r} already has a different header: {cur[:5]}...")
+    return add, headers
+
+
+def setup(sheet_id: str, creds_path: str, session=None) -> dict[str, Any]:
+    """Create the Flow Log / Post Queue / Flow Errors tabs with headers. Safe to re-run."""
+    s = session
+    email = None
+    if s is None:
+        s, email = _session(creds_path)
+    base = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}"
+    meta = s.get(base + "?fields=sheets.properties.title", timeout=30)
+    meta.raise_for_status()
+    titles = [x["properties"]["title"] for x in meta.json().get("sheets", [])]
+    existing: dict[str, list[str]] = {}
+    for t in TABS:
+        if t in titles:
+            r = s.get(f"{base}/values/'{t}'!1:1", timeout=30)
+            r.raise_for_status()
+            existing[t] = (r.json().get("values") or [[]])[0]
+    add, headers = plan_setup(existing)
+    if add:
+        r = s.post(base + ":batchUpdate", json={"requests": [{"addSheet": {"properties": {"title": t}}}
+                                                             for t in add]}, timeout=30)
+        r.raise_for_status()
+    for t, cols in headers.items():
+        r = s.put(f"{base}/values/'{t}'!A1?valueInputOption=RAW", json={"values": [cols]}, timeout=30)
+        r.raise_for_status()
+    return {"sheet": sheet_id, "added_tabs": add, "headers_written": list(headers), "service_account": email}

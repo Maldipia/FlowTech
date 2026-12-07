@@ -77,3 +77,74 @@ def test_edit_the_video_job(ui, sb_samples):
     assert "Rendering the video" in job["steps"] and "Burning in captions" in job["steps"]
     code, head = call(base + "/media?path=" + urllib.request.quote(r["output"]), headers={"Range": "bytes=0-99"})
     assert code == 206 and len(head) == 100
+
+
+def test_state_has_post_queue_watch_and_brand_extras(ui):
+    base, _ = ui
+    st = json.loads(call(base + "/api/state")[1])
+    sb = next(b for b in st["brands"] if b["id"] == "sb")
+    assert sb["slot_id"] == "product" and "music" in sb and "has_n8n" in sb and "has_intro" in sb
+    assert st["queue"] == [] and st["watch"]["on"] is False
+
+
+def test_post_endpoint_guards(ui, tmp_path):
+    base, tmp = ui
+    assert call(base + "/api/post", {"brand": "sb", "run_id": "../../etc"})[0] == 400
+    assert call(base + "/api/post", {"brand": "sb", "run_id": "Flow_sb_20261207_1"})[0] == 404
+    run_dir = tmp / "runs" / "sb" / "Flow_sb_20261207_1"
+    run_dir.mkdir(parents=True)
+    (run_dir / "post.json").write_text("{}")
+    outside = tmp_path / "x.mp4"
+    outside.write_bytes(b"x")
+    assert call(base + "/api/post", {"brand": "sb", "run_id": "Flow_sb_20261207_1", "video": str(outside)})[0] == 403
+
+
+def test_post_endpoint_queues_via_n8n(ui, monkeypatch):
+    base, tmp = ui
+    from tygflow import config, postcopy, publish
+    run_dir = tmp / "runs" / "sb" / "Flow_sb_20261207_3"
+    run_dir.mkdir(parents=True)
+    post = postcopy.compose(config.load_brand("sb"), config.load_platforms(), slot="product", run_id="r")
+    (run_dir / "post.json").write_text(json.dumps(post))
+    video = run_dir / "Flow_sb_20261207_3_final.mp4"
+    video.write_bytes(b"x")
+    calls = []
+    real = publish.queue_post
+    monkeypatch.setattr(publish, "queue_post", lambda **kw: calls.append(kw) or {
+        "run_id": kw["run_id"], "brand": kw["brand_id"], "slot": "product",
+        "scheduled_at": "2026-12-14T19:00:00+08:00", "status": "queued"})
+    code, raw = call(base + "/api/post", {"brand": "sb", "run_id": "Flow_sb_20261207_3", "video": str(video)})
+    assert code == 200 and json.loads(raw)["status"] == "queued"
+    assert calls[0]["video"] == video and calls[0]["post_time"] == "19:00"
+    monkeypatch.setattr(publish, "queue_post", real)
+    monkeypatch.setattr(publish.secrets, "get", lambda n, **k: None)
+    code, raw = call(base + "/api/post", {"brand": "sb", "run_id": "Flow_sb_20261207_3", "video": str(video)})
+    assert code == 502 and "n8n" in json.loads(raw)["error"]
+
+
+def test_batch_and_watch_endpoints(ui, tmp_path, monkeypatch):
+    base, tmp = ui
+    assert call(base + "/api/batch", {"root": str(tmp_path / "nope")})[0] == 400
+    root = tmp_path / "batch"
+    (root / "sb").mkdir(parents=True)
+    (root / "sb" / "a.mp4").write_bytes(b"x")
+    from tygflow import batch as batch_mod
+    monkeypatch.setattr(batch_mod, "batch", lambda r, **kw: {
+        "results": {"sb": {"status": "success", "run_id": "Flow_sb_20261207_1", "output": "o.mp4"},
+                    "tgb": {"status": "skipped", "reason": "no clips"}},
+        "done": ["sb"], "failed": [], "skipped": ["tgb"]})
+    code, raw = call(base + "/api/batch", {"root": str(root), "length": 15})
+    assert code == 202
+    jid = json.loads(raw)["id"]
+    for _ in range(50):
+        job = json.loads(call(base + f"/api/job/{jid}")[1])
+        if job["status"] == "done":
+            break
+        time.sleep(0.1)
+    assert job["kind"] == "batch" and job["result"]["done"] == ["sb"]
+    inbox = tmp_path / "inbox"
+    code, raw = call(base + "/api/watch", {"on": True, "inbox": str(inbox), "interval": 0.05, "settle": 0})
+    w = json.loads(raw)
+    assert code == 200 and w["on"] and (inbox / "sb").is_dir() and (inbox / "_done").is_dir()
+    code, raw = call(base + "/api/watch", {"on": False})
+    assert json.loads(raw)["on"] is False

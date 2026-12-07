@@ -23,12 +23,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .. import config, ingest, media
+from .. import batch as batch_mod, config, extras, ingest, media, postcopy, publish
 from ..errors import FlowError
 
 HERE = Path(__file__).resolve().parent
 _JOBS: dict[str, dict[str, Any]] = {}
 _LOCK = threading.Lock()
+_WATCH: dict[str, Any] = {"on": False, "inbox": None, "thread": None, "stop": None, "log": [], "watcher": None}
+RUN_KEYS = ("style", "grade", "format", "length", "captions", "end_card", "auto_hook", "cut_silence",
+            "music", "intro", "slot")
 
 
 def runs_root() -> Path:
@@ -67,10 +70,15 @@ def brands() -> list[dict[str, Any]]:
         except FlowError as exc:
             out.append({"id": bid, "error": str(exc)})
             continue
+        tracks, problems = extras.licensed_tracks(b)
         out.append({
             "id": bid, "name": b.name, "what": b["what"], "accent": b["accent"], "voice": b["voice"],
             "hook": b["hook"], "slot": b["default_slot"], "cta": b.cta, "grade": b["grade"]["preset"],
             "has_lut": bool(b.lut_path and b.lut_path.exists()), "has_sheet": bool(b.sheet_id),
+            "slot_id": postcopy.slot_from_label(b["default_slot"]),
+            "music": len(tracks), "music_problems": problems,
+            "has_intro": bool(extras.intro_path(b) and extras.intro_path(b).exists()),
+            "has_n8n": all(publish.endpoint(bid)),
         })
     return out
 
@@ -82,6 +90,15 @@ def history(limit: int = 25) -> list[dict[str, str]]:
     with path.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     return list(reversed(rows))[:limit]
+
+
+def post_queue(limit: int = 20) -> list[dict[str, Any]]:
+    rows = []
+    for b in config.BRAND_IDS:
+        for q in publish.load_queue(runs_root(), b):
+            rows.append({k: q.get(k) for k in ("run_id", "brand", "slot", "scheduled_at", "status", "error")})
+    rows.sort(key=lambda r: r["scheduled_at"] or "", reverse=True)
+    return rows[:limit]
 
 
 def folder_info(path: str) -> dict[str, Any]:
@@ -110,24 +127,42 @@ def choose_folder() -> str | None:
 
 # ------------------------------------------------------------------- jobs
 
+def base_options(body: dict[str, Any]) -> dict[str, Any]:
+    """Run options shared by a single edit, a batch and the watch folder."""
+    out: dict[str, Any] = {
+        "style": str(body.get("style", "hook_first")), "grade": str(body.get("grade", "natural")),
+        "format": str(body.get("format", "9:16")), "length": int(body.get("length", 30)),
+        "captions": bool(body.get("captions", True)), "end_card": bool(body.get("end_card", True)),
+        "auto_hook": bool(body.get("auto_hook", True)), "cut_silence": bool(body.get("cut_silence", True)),
+        "music": bool(body.get("music", False)), "intro": bool(body.get("intro", False)),
+        "queue_post": bool(body.get("queue_post", False)),
+        "engine": "resolve" if body.get("engine") == "resolve" else "ffmpeg"}
+    if body.get("slot"):
+        out["slot"] = str(body["slot"])
+    return out
+
+
+def _busy() -> bool:
+    return any(j["status"] == "running" for j in _JOBS.values())
+
+
+def _new_job(kind: str, dry_run: bool) -> dict[str, Any]:
+    jid = uuid.uuid4().hex[:10]
+    job = {"id": jid, "kind": kind, "status": "running", "steps": [], "result": None, "dry_run": dry_run}
+    _JOBS[jid] = job
+    return job
+
+
 def start_job(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     with _LOCK:
-        if any(j["status"] == "running" for j in _JOBS.values()):
+        if _busy():
             return 409, {"error": "An edit is already running. Wait for it to finish."}
         try:
-            opts = config.RunOptions(
-                brand=str(body["brand"]), clips_dir=Path(str(body["clips"])).expanduser(),
-                style=str(body.get("style", "hook_first")), grade=str(body.get("grade", "natural")),
-                format=str(body.get("format", "9:16")), length=int(body.get("length", 30)),
-                captions=bool(body.get("captions", True)), end_card=bool(body.get("end_card", True)),
-                auto_hook=bool(body.get("auto_hook", True)), cut_silence=bool(body.get("cut_silence", True)),
-                after_render="export",
-                engine="resolve" if body.get("engine") == "resolve" else "ffmpeg")
+            opts = config.RunOptions(brand=str(body["brand"]), clips_dir=Path(str(body["clips"])).expanduser(),
+                                     after_render="export", **base_options(body))
         except (KeyError, ValueError, TypeError) as exc:
             return 400, {"error": f"bad options: {exc}"}
-        jid = uuid.uuid4().hex[:10]
-        job = {"id": jid, "status": "running", "steps": [], "result": None, "dry_run": bool(body.get("dry_run"))}
-        _JOBS[jid] = job
+        job = _new_job("run", bool(body.get("dry_run")))
 
     def work():
         from ..pipeline import run
@@ -139,7 +174,107 @@ def start_job(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         job["status"] = "done"
 
     threading.Thread(target=work, daemon=True).start()
-    return 202, {"id": jid}
+    return 202, {"id": job["id"]}
+
+
+def start_batch(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    root = Path(str(body.get("root", ""))).expanduser()
+    if not root.is_dir():
+        return 400, {"error": "Batch folder not found"}
+    with _LOCK:
+        if _busy():
+            return 409, {"error": "An edit is already running. Wait for it to finish."}
+        try:
+            base = base_options(body)
+        except (ValueError, TypeError) as exc:
+            return 400, {"error": f"bad options: {exc}"}
+        base.pop("slot", None)                 # each brand uses its own slot
+        job = _new_job("batch", bool(body.get("dry_run")))
+
+    def work():
+        try:
+            res = batch_mod.batch(root, base=base, dry_run=job["dry_run"], progress=lambda m: job["steps"].append(m))
+            res["results"] = {b: (_summarise(r) if r.get("status") != "skipped" else r)
+                              for b, r in res["results"].items()}
+        except Exception as exc:  # noqa: BLE001
+            res = {"error": {"step": "batch", "message": str(exc)}, "results": {}, "done": [], "failed": [],
+                   "skipped": []}
+        job["result"] = res
+        job["status"] = "done"
+
+    threading.Thread(target=work, daemon=True).start()
+    return 202, {"id": job["id"]}
+
+
+def queue_post(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    brand, run_id = str(body.get("brand", "")), str(body.get("run_id", ""))
+    if brand not in config.BRAND_IDS or not re.fullmatch(r"Flow_[a-z0-9]+_\d{8}_\d+", run_id):
+        return 400, {"error": "bad brand or run id"}
+    run_dir = runs_root() / brand / run_id
+    post_json = run_dir / "post.json"
+    if not post_json.exists():
+        return 404, {"error": "this run has no caption yet"}
+    video = Path(str(body.get("video", "")))
+    if not (_inside(video, run_dir) and video.is_file()):
+        return 403, {"error": "video must be this run's own file"}
+    post = json.loads(post_json.read_text(encoding="utf-8"))
+    copy = postcopy.load_copy(config.load_brand(brand))
+    try:
+        entry = publish.queue_post(brand_id=brand, run_id=run_id, video=video, post=post, runs_root=runs_root(),
+                                   post_time=str(copy.get("post_time", "19:00")),
+                                   tz=copy.get("timezone", "Asia/Manila"), slot=body.get("slot") or None)
+    except FlowError as exc:
+        return 502, {"error": exc.message, "hint": exc.hint, "step": exc.step}
+    return 200, entry
+
+
+def watch_state() -> dict[str, Any]:
+    inbox = _WATCH["inbox"] or batch_mod.default_inbox()
+    return {"on": _WATCH["on"], "inbox": str(inbox) if inbox else None, "log": _WATCH["log"][-20:]}
+
+
+def set_watch(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    on = bool(body.get("on"))
+    if not on:
+        if _WATCH["stop"]:
+            _WATCH["stop"].set()
+        _WATCH.update(on=False, thread=None, stop=None)
+        return 200, watch_state()
+    if _WATCH["on"]:
+        return 200, watch_state()
+    raw = str(body.get("inbox") or "").strip()
+    inbox = Path(raw).expanduser() if raw else batch_mod.default_inbox()
+    if not inbox:
+        return 400, {"error": "No Drive inbox found. Install Google Drive for desktop and make "
+                              "'My Drive/Flow Inbox', or type the folder path."}
+    try:
+        base = base_options(body)
+    except (ValueError, TypeError) as exc:
+        return 400, {"error": f"bad options: {exc}"}
+    base.pop("slot", None)
+    batch_mod.init_inbox(inbox)
+    stop = threading.Event()
+    log = _WATCH["log"]
+
+    def say(m):
+        log.append(m)
+        del log[:-200]
+
+    w = batch_mod.Watcher(inbox, base=base, settle=float(body.get("settle", 60)), progress=say)
+
+    def loop():
+        while not stop.is_set():
+            if not _busy():                     # never two renders at once
+                try:
+                    w.tick()
+                except Exception as exc:  # noqa: BLE001 — keep watching
+                    say(f"watch error: {exc}")
+            stop.wait(float(body.get("interval", 30)))
+
+    t = threading.Thread(target=loop, daemon=True)
+    _WATCH.update(on=True, inbox=inbox, thread=t, stop=stop, watcher=w)
+    t.start()
+    return 200, watch_state()
 
 
 def _summarise(res: dict[str, Any]) -> dict[str, Any]:
@@ -155,6 +290,12 @@ def _summarise(res: dict[str, Any]) -> dict[str, Any]:
         out["captions"] = plan["captions"].get("cues", 0)
         out["clips"] = len(plan["clips"])
         out["plan_path"] = plan_path
+        post_json = Path(plan_path).parent / "post.json"
+        if post_json.exists():
+            out["post"] = json.loads(post_json.read_text(encoding="utf-8"))
+    out["brand"] = (res.get("run_id") or "").split("_")[1] if res.get("run_id") else None
+    out["queued"] = res.get("queued")
+    out["music"] = res.get("music")
     return out
 
 
@@ -202,7 +343,8 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/state":
             default = config.project_root() / "samples" / "sb"
             self._json(200, {"status": status(), "brands": brands(), "history": history(),
-                             "default_clips": str(default), "lengths": [15, 30, 45, 60]})
+                             "default_clips": str(default), "lengths": [15, 30, 45, 60],
+                             "watch": watch_state(), "queue": post_queue()})
         elif u.path.startswith("/api/job/"):
             job = _JOBS.get(u.path.rsplit("/", 1)[-1])
             self._json(200 if job else 404, job or {"error": "no such job"})
@@ -219,6 +361,12 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/run":
             code, data = start_job(body)
             self._json(code, data)
+        elif u.path == "/api/batch":
+            self._json(*start_batch(body))
+        elif u.path == "/api/post":
+            self._json(*queue_post(body))
+        elif u.path == "/api/watch":
+            self._json(*set_watch(body))
         elif u.path == "/api/folder-info":
             self._json(200, folder_info(str(body.get("path", ""))))
         elif u.path == "/api/choose-folder":

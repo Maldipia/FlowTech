@@ -25,6 +25,12 @@ class Analyzers:
     transcribe: Callable[[Path, Path | None], dict] = transcribe.transcribe
     rgb: Callable[[Path, float], tuple[float, float, float]] = media.mean_rgb
     probe: Callable[[Path], list[ingest.Clip]] = ingest.scan
+    intro_seconds: Callable[[Any], float] = field(default=None)  # type: ignore[assignment]
+
+    def __post_init__(self):
+        if self.intro_seconds is None:
+            from .extras import intro_seconds
+            self.intro_seconds = intro_seconds
 
 
 def new_run_id(brand_id: str, runs_root: Path, today: dt.date | None = None) -> str:
@@ -107,9 +113,13 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
 
     # -- cut list
     end_card_s = float(brand["end_card"].get("seconds", 2.5)) if opts.end_card else 0.0
+    intro_s = 0.0
+    if opts.intro:
+        with step("intro"):
+            intro_s = an.intro_seconds(brand)
     with step("cutlist"):
         segments, w = cutlist.build_edit([c.id for c in clips], keeps, target=float(opts.length),
-                                         end_card=end_card_s, hook=hook_tuple,
+                                         end_card=end_card_s + intro_s, hook=hook_tuple,
                                          max_segment=style.get("max_segment_seconds"),
                                          min_segment=cut["min_segment"])
         warnings += w
@@ -117,7 +127,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         if problems:
             raise FlowError("cutlist", "; ".join(problems))
     body_len = sum(s.length for s in segments)
-    total = body_len + end_card_s
+    total = body_len + end_card_s + intro_s
 
     # -- grade
     say("Planning the colour grade")
@@ -170,7 +180,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                   "cta": brand.cta, "accent": brand["accent"]},
         "options": {"style": opts.style, "grade": opts.grade, "format": opts.format, "length": opts.length,
                     "captions": opts.captions, "end_card": opts.end_card, "auto_hook": opts.auto_hook,
-                    "cut_silence": opts.cut_silence, "after_render": opts.after_render},
+                    "cut_silence": opts.cut_silence, "after_render": opts.after_render,
+                    "music": opts.music, "intro": opts.intro, "slot": opts.slot},
         "frame": {"width": width, "height": height, "fps": fps},
         "out_dir": str(out_dir),
         "clips": clip_dicts,
@@ -183,6 +194,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         "end_card": {"enabled": opts.end_card, "seconds": end_card_s, "cta": brand.cta,
                      "template": str(brand.end_card_template) if brand.end_card_template
                      and brand.end_card_template.exists() else None},
+        "intro": {"enabled": opts.intro, "seconds": intro_s},
+        "music": {"enabled": opts.music, "track": opts.music_track},
         "length": {"target": opts.length, "actual": round(total, 3), "within_tolerance": within},
         "render": {"name": run_id, "format": "mp4", "codec": "H264",
                    "path": str(out_dir / f"{run_id}.mp4"),

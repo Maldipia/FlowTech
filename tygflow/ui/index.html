@@ -82,6 +82,7 @@ td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
 .tablewrap{overflow-x:auto}
 .ok{color:#4ADE80}.bad{color:#FF9A9A}.dry{color:var(--mute)}
 .hidden{display:none!important}
+pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5;background:#1F2229;border-radius:10px;padding:12px;margin:0;max-height:260px;overflow:auto}
 @media (max-width:640px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.grid2t{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}aside{position:static}}
 </style>
 </head>
@@ -116,7 +117,9 @@ td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
     <section><h2>4 · Format</h2><div class="row" id="formats"></div></section>
     <section><h2>5 · Length</h2><div class="row" id="lengths"></div></section>
     <section><h2>6 · Captions</h2><div class="row" id="caps"></div></section>
-    <section><h2>7 · After render</h2><div class="row" id="dests"></div></section>
+    <section><h2>7 · After render</h2><div class="row" id="dests"></div><span class="note" id="destNote"></span></section>
+    <section><h2>Post slot</h2><div class="row" id="slots"></div></section>
+    <section><h2>Music &amp; intro</h2><div class="row" id="extras"></div><span class="note" id="extrasNote"></span></section>
   </div>
 
   <section class="box">
@@ -124,8 +127,18 @@ td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
     <div class="grid2t" id="advanced"></div>
     <div class="grid2">
       <div><span class="sub">Hook versions to test</span><div class="row" id="variants" style="margin-top:8px"></div></div>
-      <div><span class="sub">Start the edit</span><div class="row" id="triggers" style="margin-top:8px"></div></div>
+      <div><span class="sub">Start the edit</span><div class="row" id="triggers" style="margin-top:8px"></div><span class="note" id="watchNote"></span></div>
     </div>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>All brands at once</h2><span class="sub">One folder per brand inside: sb, tgb, mhc, yani, luntian, aster</span></div>
+    <div class="folder"><label for="batchRoot" class="sub">Batch folder</label>
+      <input id="batchRoot" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. /Users/admin/Movies/Reels this week">
+      <button class="ghost" id="batchPick" type="button">Choose…</button>
+      <button class="go" id="batchGo" type="button" style="min-height:44px;padding:0 16px">Make all brands</button></div>
+    <p class="note">Uses the options above. Each brand only reads its own folder and gets its own caption, end card and log. Brands without clips are skipped.</p>
+    <div id="batchOut"></div>
   </section>
 
   <section class="box">
@@ -142,6 +155,11 @@ td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
   <section class="box hidden" id="resultBox" aria-live="polite">
     <div class="head"><h2 id="resultTitle">Result</h2><span class="sub" id="resultRun"></span></div>
     <div id="resultBody"></div>
+  </section>
+
+  <section class="box">
+    <div class="head"><h2>Post queue</h2><span class="sub">Posted by each brand's own n8n flow · Mon product · Wed lifestyle · Fri promo · Sun community</span></div>
+    <div class="tablewrap"><table><thead><tr><th>Goes live</th><th>Brand</th><th>Slot</th><th>Status</th><th>Run</th></tr></thead><tbody id="queue"></tbody></table></div>
   </section>
 
   <section class="box">
@@ -177,7 +195,8 @@ td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
 <script>
 const $ = (id) => document.getElementById(id);
 const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', length: 30, captions: true,
-  end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg' };
+  end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg', music: false, intro: false,
+  slot: null, queue_post: false };
 let DATA = null, JOB = null, POLL = null;
 
 function el(tag, attrs, ...kids) {
@@ -207,7 +226,7 @@ function render() {
   $('brandSay').textContent = b.name;
   $('brands').replaceChildren(...DATA.brands.map((x) => el('button', {
     type: 'button', class: 'opt', 'aria-pressed': String(x.id === S.brand), style: 'width:100%',
-    on: () => { S.brand = x.id; S.end_card = !!x.cta; if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural'; render(); } },
+    on: () => { S.brand = x.id; S.end_card = !!x.cta; S.slot = x.slot_id; if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural'; render(); } },
     el('span', { class: 't', text: x.name }), el('span', { class: 'd', text: x.what }))));
   opts('styles', [{ id: 'hook_first', label: 'Hook-first reel' }, { id: 'product_showcase', label: 'Product showcase' }, { id: 'talking_head', label: 'Talking-head clean-up' }], 'style');
   opts('grades', [{ id: 'leave', label: 'Leave it' }, { id: 'natural', label: 'Natural' },
@@ -216,9 +235,25 @@ function render() {
   opts('formats', [{ id: '9:16', label: '9:16' }, { id: '4:5', label: '4:5' }, { id: '1:1', label: '1:1' }, { id: '16:9', label: '16:9' }], 'format');
   opts('lengths', DATA.lengths.map((n) => ({ id: n, label: n + 's' })), 'length');
   opts('caps', [{ id: true, label: 'On · brand style' }, { id: false, label: 'Off' }], 'captions');
-  $('dests').replaceChildren(
-    el('button', { type: 'button', class: 'opt', 'aria-pressed': 'false', disabled: true, title: 'Phase 2' }, 'Queue in Metricool · soon'),
-    el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, 'Export only'));
+  if (!b.has_n8n) S.queue_post = false;
+  if (!b.music) S.music = false;
+  if (!b.has_intro) S.intro = false;
+  opts('dests', [{ id: false, label: 'Export + caption' },
+    { id: true, label: 'Auto-post (queue)', off: !b.has_n8n, why: 'Set up this brand\'s n8n flow first (n8n/README.md)' }], 'queue_post');
+  $('destNote').textContent = S.queue_post ? 'Uploads the reel and caption to ' + b.name + '\'s n8n flow; it goes live on the next free ' + (S.slot || b.slot_id) + ' slot.'
+    : 'You get the reel plus a ready caption. You can still queue it from the result.';
+  opts('slots', [{ id: 'product', label: 'Mon · Product' }, { id: 'lifestyle', label: 'Wed · Lifestyle' },
+    { id: 'promo', label: 'Fri · Promo' }, { id: 'community', label: 'Sun · Community' }].map((o) => Object.assign(o, { id: o.id })), 'slot');
+  if (!S.slot) { S.slot = b.slot_id; return render(); }
+  $('extras').replaceChildren(
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.music), disabled: !b.music,
+      title: b.music ? null : 'Add licensed tracks + licenses.yaml in brands/' + b.id + '/music/', on: () => { S.music = !S.music; render(); } },
+      'Licensed music' + (b.music ? ' (' + b.music + ')' : '')),
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.intro), disabled: !b.has_intro,
+      title: b.has_intro ? null : 'Add brands/' + b.id + '/intro.mp4 (under 3s)', on: () => { S.intro = !S.intro; render(); } }, 'Brand intro'));
+  $('extrasNote').textContent = (!b.music ? 'No licensed tracks yet for ' + b.name + '. ' : '') +
+    ((b.music_problems || []).length ? b.music_problems.length + ' track(s) skipped: no licence entry. ' : '') +
+    (!b.has_intro ? 'No intro clip yet.' : '');
 
   const A = [
     { k: 'auto_hook', l: 'Auto-hook finder', d: 'Opens on the strongest 3 seconds: price, reveal or reaction.' },
@@ -239,8 +274,11 @@ function render() {
   $('variants').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, '1'),
     el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '3'),
     el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '5'));
-  $('triggers').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, 'When I click Edit'),
-    el('button', { type: 'button', class: 'opt', disabled: true, title: 'Later phase' }, 'Watch Drive folder'));
+  const W = DATA.watch || {};
+  $('triggers').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!W.on), on: () => W.on && watch(false) }, 'When I click Edit'),
+    el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!!W.on), on: () => !W.on && watch(true) }, 'Watch Drive folder'));
+  $('watchNote').textContent = W.on ? 'Watching ' + W.inbox + '. Drop a folder of clips into its brand folder (e.g. sb/). ' + ((W.log || []).slice(-1)[0] || '')
+    : (W.inbox ? 'Inbox: ' + W.inbox : 'Needs Google Drive for desktop with a "Flow Inbox" folder in My Drive.');
   const P = [['Instagram Reels', '9:16 · max 5 hashtags'], ['Facebook Reels', '9:16 · 3–5 hashtags'], ['TikTok', '9:16 · 3–5 hashtags'],
     ['YouTube Shorts', '9:16 · title ≤100 chars'], ['Threads', 'Clip or still · 1 topic tag'], ['Facebook feed', '4:5 · 3–5 hashtags']];
   $('platforms').replaceChildren(...P.map(([n, d]) => el('div', { class: 'plat' }, el('b', { text: n }), d)));
@@ -272,14 +310,19 @@ function render() {
     st.push((S.grade === 'leave' ? 'Keep the original colour' : S.grade === 'natural' ? 'Even out colour and exposure' : 'Apply the ' + b.grade + ' look') + ', reframe to ' + S.format);
     if (S.captions) st.push('Burn in captions inside the safe zones');
     if (S.end_card) st.push('Add the end card');
+    if (S.music) st.push('Mix in licensed music under the voice');
+    if (S.intro) st.push('Add the brand intro');
+    st.push('Write the ' + (S.slot || 'post') + ' caption + hashtags in the brand voice');
+    if (S.queue_post) st.push('Queue it for the next ' + S.slot + ' slot');
     st.push(S.engine === 'resolve' ? 'Build the timeline in Resolve and render it, check the file, log the run' : 'Render, check the file, log the run');
     $('stepsCap').textContent = 'What happens';
     $('steps').replaceChildren(...st.map((t) => el('li', { text: t })));
   }
   const busy = !!JOB && JOB.status === 'running';
-  $('go').disabled = busy || !DATA.status.ready; $('dry').disabled = busy;
-  $('goNote').textContent = DATA.status.ready ? 'Saved to the runs folder on your Mac. Nothing is posted.'
+  $('go').disabled = busy || !DATA.status.ready; $('dry').disabled = busy; $('batchGo').disabled = busy || !DATA.status.ready;
+  $('goNote').textContent = DATA.status.ready ? (S.queue_post ? 'Saved on your Mac, then queued to post.' : 'Saved to the runs folder on your Mac. Nothing is posted.')
     : 'Setup is not finished: run python -m tygflow doctor in Terminal.';
+  chips();
 }
 
 function chips() {
@@ -288,7 +331,56 @@ function chips() {
   $('chips').replaceChildren(...[chip(s.ffmpeg, 'Free engine · ' + (s.ffmpeg ? 'ready' : 'missing ffmpeg')),
     chip(s.whisper, 'Transcription · ' + (s.whisper ? 'ready' : 'missing')),
     s.resolve_installed ? el('span', { class: 'chip' }, el('span', { class: 'dot', style: 'background:#4ADE80' }), 'DaVinci Resolve · installed') : null,
-    el('span', { class: 'chip' }, 'Metricool · Phase 2')].filter(Boolean));
+    chip(brand().has_sheet, 'Sheets log · ' + (brand().has_sheet ? 'on' : 'local file only')),
+    chip(brand().has_n8n, 'Auto-post · ' + (brand().has_n8n ? 'ready' : 'not set up'))].filter(Boolean));
+}
+
+function queue() {
+  const rows = DATA.queue || [];
+  if (!rows.length) { $('queue').replaceChildren(el('tr', {}, el('td', { colspan: '5', class: 'dry', text: 'Nothing queued yet.' }))); return; }
+  $('queue').replaceChildren(...rows.map((r) => el('tr', {},
+    el('td', { text: (r.scheduled_at || '').replace('T', ' ').slice(0, 16) }), el('td', { text: r.brand }), el('td', { text: r.slot }),
+    el('td', { class: r.status === 'failed' ? 'bad' : 'ok', text: r.status + (r.error ? ': ' + r.error.slice(0, 80) : '') }),
+    el('td', { text: r.run_id }))));
+}
+
+async function refresh() {
+  const st = await api('/api/state');
+  DATA.history = st.data.history; DATA.queue = st.data.queue; DATA.watch = st.data.watch; DATA.brands = st.data.brands;
+  history(); queue(); chips(); render();
+}
+
+async function watch(on) {
+  const body = Object.assign({}, S, { on, inbox: on ? (DATA.watch && DATA.watch.inbox) || prompt('Drive inbox folder path') : null });
+  const { code, data } = await api('/api/watch', body);
+  if (code !== 200) { showError({ message: data.error }); return; }
+  DATA.watch = data; render();
+}
+
+async function queuePost(r, btn, out) {
+  btn.disabled = true; out.textContent = 'Uploading…';
+  const { code, data } = await api('/api/post', { brand: r.brand, run_id: r.run_id, video: r.output, slot: S.slot });
+  if (code === 200) { out.className = 'note ok'; out.textContent = 'Queued. Goes live ' + data.scheduled_at.replace('T', ' ').slice(0, 16) + ' on Instagram + Facebook.'; refresh(); }
+  else { btn.disabled = false; out.className = 'warn'; out.textContent = (data.error || 'Failed') + (data.hint ? ' Fix: ' + data.hint : ''); }
+}
+
+function postBlock(r, dry) {
+  if (!r.post) return null;
+  const p = r.post, plats = Object.keys(p.platforms || {});
+  let cur = 'master';
+  const pre = el('pre', { class: 'post', text: p.master });
+  const tabs = el('div', { class: 'row' });
+  const draw = () => tabs.replaceChildren(...['master', ...plats].map((k) => el('button', { type: 'button', class: 'opt', 'aria-pressed': String(k === cur),
+    style: 'min-height:32px;padding:4px 10px;font-size:12px', on: () => { cur = k; const e = p.platforms[k];
+      pre.textContent = k === 'master' ? p.master : ((e.title ? 'Title: ' + e.title + '\n\n' : '') + e.caption); draw(); } }, k.replace('_', ' '))));
+  draw();
+  const out = el('div', { class: 'note' });
+  const qbtn = el('button', { type: 'button', class: 'go', style: 'min-height:44px;padding:0 16px', on: (e) => queuePost(r, e.currentTarget, out) }, 'Queue to post');
+  const probs = Object.entries(p.problems || {}).map(([k, v]) => el('div', { class: 'warn', text: '⚠ ' + k + ': ' + v.join('; ') }));
+  return el('div', { class: 'sep' }, el('span', { class: 'cap', text: 'Caption · ' + p.slot }), tabs, pre, ...probs,
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'ghost', on: () => navigator.clipboard.writeText(pre.textContent) }, 'Copy caption'),
+      !dry && r.output && !r.queued ? qbtn : null),
+    r.queued ? el('div', { class: 'note ok', text: 'Queued. Goes live ' + r.queued.scheduled_at.replace('T', ' ').slice(0, 16) + '.' }) : out);
 }
 
 function history() {
@@ -342,9 +434,9 @@ async function poll() {
   $('steps').replaceChildren(...steps.map((t, i) => el('li', { class: (i === steps.length - 1 && data.status === 'running') ? 'now' : 'done', text: t })));
   if (data.status !== 'running') {
     clearInterval(POLL);
-    showResult(data.result, data.dry_run);
-    const st = await api('/api/state'); DATA.history = st.data.history; history();
-    JOB = null; render();
+    JOB = null;
+    if (data.kind === 'batch') showBatch(data.result); else showResult(data.result, data.dry_run);
+    await refresh();
   }
 }
 
@@ -375,14 +467,36 @@ function showResult(r, dry) {
     !dry && r.verify ? el('div', { class: 'note', text: 'Checked: ' + r.verify.width + '×' + r.verify.height + ', ' + r.verify.fps + ' fps, ' + r.verify.duration + 's.' }) : null,
     !dry ? el('div', { class: 'note', text: r.sheet ? 'Logged to the brand Sheet.' : 'Logged locally (' + (r.sheet_error || 'no Sheet') + ').' }) : null,
     dry ? el('div', { class: 'note', text: 'Looks right? Click Edit the video to render it.' }) : null,
+    r.music ? el('div', { class: 'note', text: 'Music: ' + (r.music.title || r.music.file) + ' · ' + r.music.source + ' (' + r.music.license + ')' }) : null,
     !dry && r.output ? el('div', { class: 'row' },
       el('button', { type: 'button', class: 'ghost', on: () => api('/api/reveal', { path: r.output }) }, 'Show in Finder'),
       el('a', { class: 'ghost', style: 'display:flex;align-items:center;padding:0 14px;text-decoration:none', href: '/media?path=' + encodeURIComponent(r.output), download: '' }, 'Download')) : null);
   const kids = [];
   if (!dry && r.output) kids.push(el('video', { src: '/media?path=' + encodeURIComponent(r.output), controls: true, playsinline: true }));
   kids.push(stats);
-  $('resultBody').replaceChildren(el('div', { class: 'result' }, ...kids));
+  $('resultBody').replaceChildren(el('div', { class: 'result' }, ...kids), postBlock(r, dry) || '');
   $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function startBatch() {
+  const root = $('batchRoot').value.trim();
+  if (!root) { $('batchRoot').focus(); return; }
+  const { code, data } = await api('/api/batch', Object.assign({}, S, { root }));
+  if (code !== 202) { $('batchOut').replaceChildren(el('div', { class: 'err', text: data.error })); return; }
+  JOB = { id: data.id, status: 'running', steps: [], kind: 'batch' };
+  $('batchOut').replaceChildren(el('div', { class: 'note', text: 'Working through the brands… progress shows on the right.' }));
+  render(); POLL = setInterval(poll, 1000); poll();
+}
+
+function showBatch(res) {
+  const rows = Object.entries(res.results || {}).map(([b, r]) => {
+    const cls = r.status === 'success' || r.status === 'dry-run' ? 'ok' : r.status === 'failed' ? 'bad' : 'dry';
+    const what = r.status === 'skipped' ? r.reason : r.status === 'failed' ? ((r.error || {}).step + ': ' + (r.error || {}).message) : (r.run_id || '');
+    return el('tr', {}, el('td', { text: b }), el('td', { class: cls, text: r.status }), el('td', { text: what }),
+      el('td', {}, r.output ? el('a', { href: '/media?path=' + encodeURIComponent(r.output), target: '_blank', text: 'Play' }) : ''));
+  });
+  $('batchOut').replaceChildren(el('div', { class: 'note', text: res.done.length + ' made, ' + res.failed.length + ' failed, ' + res.skipped.length + ' skipped.' }),
+    el('div', { class: 'tablewrap' }, el('table', {}, el('tbody', {}, ...rows))));
 }
 
 async function boot() {
@@ -398,7 +512,13 @@ async function boot() {
   });
   $('go').addEventListener('click', () => start(false));
   $('dry').addEventListener('click', () => start(true));
-  chips(); history(); render(); folderChanged();
+  $('batchGo').addEventListener('click', startBatch);
+  $('batchPick').addEventListener('click', async () => {
+    const { code, data: d } = await api('/api/choose-folder', {});
+    if (code === 200 && d.path) $('batchRoot').value = d.path;
+  });
+  S.slot = brand().slot_id;
+  chips(); history(); queue(); render(); folderChanged();
 }
 boot();
 </script>
