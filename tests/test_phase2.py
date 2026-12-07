@@ -935,3 +935,112 @@ def test_full_sound_design_render(fast_broll, tmp_path):
                          capture_output=True, text=True).stderr
     mean = float(out.split("mean_volume:")[1].split("dB")[0])
     assert -45 < mean < -3
+
+
+# ------------------------------------------------------------- phase D: director, QC, render log
+
+from tygflow import director as _dir  # noqa: E402
+from tygflow import qc as _qc  # noqa: E402
+
+
+def test_director_offline_reads_plain_words():
+    b, r = config.load_brand("yani"), config.load_platforms()
+    res = _dir.direct("Luxury cinematic commercial, smooth not jumpy, warm, slow-motion coffee pour, "
+                      "premium sound, 15 seconds", b, r, use_claude=False)
+    o = res["options"]
+    assert res["source"] == "offline" and len(res["plan"]) >= 4
+    assert o["pacing"] == "smooth" and o["motion"] == "luxury_slowmo" and o["color_preset"] == "warm_cinematic"
+    assert o["sound"]["asmr"] and o["sound"]["impact"] and o["length"] == 15
+    assert any("60fps" in w for w in res["watch_outs"])
+    with pytest.raises(ValueError):
+        _dir.direct("   ", b, r, use_claude=False)
+
+
+def test_director_settings_match_the_schema_and_run_options(quiet_broll):
+    import jsonschema
+    b, r = config.load_brand("sb"), config.load_platforms()
+    raw = _dir.offline("fast hype whip outfit", b, r)
+    jsonschema.validate(raw, _dir.schema(r))                 # same shape Claude must return
+    o = _dir.to_options(raw["settings"])
+    opts = config.RunOptions(brand="sb", clips_dir=quiet_broll, end_card=False,
+                             **{k: v for k, v in o.items()})
+    config.validate_run(opts, b, r)
+
+
+class _FakeBlock:
+    def __init__(self, text):
+        self.type, self.text = "text", text
+
+
+class _FakeResp:
+    def __init__(self, text, stop="end_turn"):
+        self.content, self.stop_reason = [_FakeBlock(text)], stop
+
+
+class _FakeClient:
+    def __init__(self, payload=None, stop="end_turn", boom=False):
+        self.calls = []
+        outer = self
+
+        class _M:
+            def create(self, **kw):
+                outer.calls.append(kw)
+                if boom:
+                    raise RuntimeError("network down")
+                return _FakeResp(json.dumps(payload), stop)
+
+        class _B:
+            messages = _M()
+        self.beta = _B()
+
+
+def test_director_uses_claude_with_structured_output_and_fallbacks():
+    b, r = config.load_brand("tgb"), config.load_platforms()
+    payload = _dir.offline("luxury smooth", b, r)
+    payload["summary"] = "Slow, warm luxury film"
+    fake = _FakeClient(payload)
+    res = _dir.direct("make it luxury", b, r, client=fake)
+    kw = fake.calls[0]
+    assert res["source"] == "claude" and res["summary"] == "Slow, warm luxury film"
+    assert kw["model"] == "claude-opus-5-5" and kw["fallbacks"] == "default"
+    assert kw["output_config"]["format"]["type"] == "json_schema" and "thinking" not in kw
+    assert "The Gold Blessing" in kw["messages"][0]["content"]
+    # API trouble never blocks the edit: falls back to the offline reader
+    res2 = _dir.direct("make it luxury", b, r, client=_FakeClient(boom=True))
+    assert res2["source"] == "offline" and "not reachable" in res2["summary"]
+    res3 = _dir.direct("make it luxury", b, r, client=_FakeClient(payload, stop="refusal"))
+    assert res3["source"] == "offline"
+
+
+def test_qc_blocks_bad_runs_and_flags_soft_footage(quiet_broll, tmp_path):
+    from tygflow.pipeline import run
+    b = config.load_brand("mhc")
+    opts = config.RunOptions(brand="mhc", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=10,
+                             end_card=False, adjust={"saturation": 80}, protect_colors=False, engine="ffmpeg")
+    res = run(opts, dry_run=True, log_to_sheet=False)
+    levels = {q["check"]: q["level"] for q in res["qc"]}
+    assert levels["footage"] == "pass" and levels["product colours"] == "warn" and levels["engine"] == "pass"
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    plan["music"] = {}
+    o2 = config.RunOptions(brand="mhc", clips_dir=quiet_broll, music=True, end_card=False)
+    assert _qc.failed(_qc.check(plan, o2, b))[0]["check"] == "music licence"
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_render_log_records_the_real_engine(quiet_broll, tmp_path):
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=10,
+                             end_card=False, style="cinematic")
+    res = run_live(opts)
+    assert res["status"] == "success" and res["engine_used"] == "ffmpeg"
+    log = json.loads(Path(res["render_log"]).read_text())
+    assert log["engine_label"] == "Free engine (ffmpeg)" and log["engine_requested"] == "ffmpeg"
+    assert log["output"] == res["output"] and log["timings_s"]["total"] > 0 and log["settings"]["style"] == "cinematic"
+    assert log["qc"] and "ffmpeg" in log["ffmpeg"]
+
+
+def test_director_api_endpoint(monkeypatch):
+    from tygflow.ui import server
+    monkeypatch.setattr(_dir, "credential_available", lambda: False)     # never call the real API in tests
+    code, data = server.direct({"brand": "aster", "text": "fast fashion outfit changes with whips"})
+    assert code == 200 and data["options"]["transition"] == "whip"
+    assert server.direct({"brand": "aster", "text": ""})[0] == 400

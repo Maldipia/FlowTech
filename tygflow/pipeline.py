@@ -6,7 +6,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from . import endcard, extras, plan as plan_mod, postcopy, publish, render, sheets_log, sound
+import dataclasses
+import json
+import subprocess
+import time
+
+from . import endcard, extras, plan as plan_mod, postcopy, publish, qc, render, sheets_log, sound
 from .config import RunOptions, load_brand, load_platforms, project_root, validate_run
 from .errors import FlowError, step
 
@@ -22,6 +27,12 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
     the_plan: dict[str, Any] | None = None
     result: dict[str, Any] = {"run_id": run_id, "status": "failed", "dry_run": dry_run}
     status, failed_step, err, output = "failed", "", "", ""
+    t0 = time.time()
+    timings: dict[str, float] = {}
+    engine_used = None
+
+    def tick(name: str) -> None:
+        timings[name] = round(time.time() - t0, 2)
     try:
         with step("config"):
             rules = load_platforms()
@@ -34,6 +45,13 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
         if problems:
             raise FlowError("plan", "; ".join(problems))
         result["plan_path"] = str(Path(the_plan["out_dir"]) / "plan.json")
+        tick("plan")
+        with step("qc"):
+            result["qc"] = qc.check(the_plan, opts, brand)
+            bad = qc.failed(result["qc"])
+            if bad:
+                raise FlowError("qc", "; ".join(f"{b['check']}: {b['message']}" for b in bad),
+                                hint="fix these before rendering")
         if dry_run:
             status = "dry-run"
         else:
@@ -54,6 +72,8 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
                     bridge = FFmpegBackend()
             say("Rendering the video")
             built = bridge.build(the_plan, ec_path)
+            engine_used = getattr(bridge, "name", opts.engine)
+            tick("render")
             result["project"] = built["project"]
             rendered = Path(built["render_path"])
             final = rendered
@@ -78,6 +98,7 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
                 say("Adding the brand intro")
                 final = extras.add_intro(brand, final, out_dir / f"{run_id}_post.mp4",
                                          f["width"], f["height"], f["fps"])
+            tick("finishing")
             say("Checking the final file")
             result["verify"] = render.verify(final, width=f["width"], height=f["height"], fps=f["fps"],
                                              target=float(the_plan["length"]["target"]),
@@ -109,6 +130,13 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
         result["error"] = {"step": "unknown", "message": err, "hint": None}
     finally:
         say("Logging the run")
+        tick("total")
+        result["engine_used"] = engine_used
+        result["output"] = output
+        result["status"] = status
+        if the_plan:
+            _write_render_log(Path(the_plan["out_dir"]), opts=opts, run_id=run_id, status=status,
+                              engine_used=engine_used, timings=timings, result=result, plan=the_plan)
         row = sheets_log.make_row(run_id=run_id, brand=opts.brand, status=status, step=failed_step,
                                   plan=the_plan, output_path=output, error=err)
         to_sheet = (not dry_run) if log_to_sheet is None else log_to_sheet
@@ -121,3 +149,33 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
         result["hook"] = the_plan.get("hook")
         result["length"] = the_plan.get("length")
     return result
+
+
+def _ffmpeg_version() -> str:
+    try:
+        from . import media
+        out = subprocess.run(media.fix(["ffmpeg", "-version"]), capture_output=True, text=True, timeout=10).stdout
+        return out.splitlines()[0] if out else "unknown"
+    except Exception:  # noqa: BLE001
+        return "unknown"
+
+
+def _write_render_log(out_dir: Path, *, opts: RunOptions, run_id: str, status: str, engine_used: str | None,
+                      timings: dict[str, float], result: dict[str, Any], plan: dict[str, Any]) -> None:
+    """render_log.json in the run folder: what really happened, never guessed.
+    engine_used is the engine that actually rendered (None = nothing rendered)."""
+    settings = {k: (str(v) if isinstance(v, Path) else v) for k, v in dataclasses.asdict(opts).items()}
+    log = {"run_id": run_id, "status": status, "engine_requested": opts.engine,
+           "engine_used": engine_used, "engine_label": {"ffmpeg": "Free engine (ffmpeg)",
+                                                       "resolve": "DaVinci Resolve Studio"}.get(engine_used or "",
+                                                                                                 "not rendered"),
+           "ffmpeg": _ffmpeg_version(), "timings_s": timings, "settings": settings,
+           "qc": result.get("qc"), "output": result.get("output") or None, "verify": result.get("verify"),
+           "sound": result.get("sound"), "music": result.get("music"), "error": result.get("error"),
+           "warnings": plan.get("warnings", [])}
+    try:
+        (out_dir / "render_log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False, default=str),
+                                                 encoding="utf-8")
+        result["render_log"] = str(out_dir / "render_log.json")
+    except OSError:
+        pass

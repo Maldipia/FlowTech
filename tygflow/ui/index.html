@@ -114,6 +114,13 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
 <div class="left">
 
   <section><h2>1 · Brand</h2><div class="grid3" id="brands"></div></section>
+  <section class="box">
+    <div class="head"><h2>AI Creative Director</h2><span class="sub" id="dirSource"></span></div>
+    <textarea id="dirText" rows="3" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;background:var(--chip);color:var(--ink);border:1px solid var(--line);font:inherit;resize:vertical"
+      placeholder="Tell TYG what you want, e.g. Make this look like a luxury cinematic commercial. Smooth, not jumpy. Warm lighting, elegant transitions, a slow-motion reveal and premium sound. Keep the product details true."></textarea>
+    <div class="row" style="margin-top:10px"><button class="go" id="dirGo" type="button" style="min-height:44px;padding:0 16px">Plan my edit</button></div>
+    <div id="dirOut"></div>
+  </section>
   <section><h2>2 · Edit style</h2><div class="row" id="styles"></div><span class="note" id="styleNote"></span></section>
   <section><h2>Editing pace</h2><div class="row" id="pacing"></div><span class="note" id="pacingNote"></span></section>
   <section><h2>Motion style</h2><div class="row" id="motions"></div>
@@ -206,7 +213,7 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
     <span class="cap" id="stepsCap">What happens</span>
     <ol class="steps" id="steps"></ol>
   </div>
-  <button class="go" id="go" type="button">Edit the video
+  <button class="go" id="go" type="button"><span id="goLabel">Edit the video</span>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
   </button>
   <button class="ghost" id="dry" type="button">Preview the plan only</button>
@@ -272,7 +279,7 @@ function buildSliders() {
   }));
 }
 function applyBrand(x) {
-  S.brand = x.id; S.end_card = !!x.cta; S.slot = x.slot_id; S.style = x.default_style; S.grade = x.default_grade;
+  DIRECTED = false; S.brand = x.id; S.end_card = !!x.cta; S.slot = x.slot_id; S.style = x.default_style; S.grade = x.default_grade;
   S.pacing = x.default_pacing || 'style'; S.letterbox = x.default_style === 'cinematic';
   S.motion = x.default_motion || 'style'; S.transition = x.default_transition || 'style';
   S.transition_intensity = x.default_transition_intensity || 'style'; S.color_preset = null; S.adjust = {};
@@ -396,6 +403,7 @@ function render() {
     id ? { garden: 'Garden birds', cafe: 'Café', rain: 'Rain', wind: 'Wind' }[id] : 'None')));
   $('soundNote').textContent = (S.music ? '' : 'Music is off (turn on Licensed music above). ') +
     'Brand sound presets load when you pick a brand; anything you change wins.';
+  if ($('goLabel')) $('goLabel').textContent = DIRECTED ? 'Approve & edit the video' : 'Edit the video';
   $('batchMode').replaceChildren(
     el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.brand_defaults), on: () => { S.brand_defaults = true; render(); } }, "Each brand's own style"),
     el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!S.brand_defaults), on: () => { S.brand_defaults = false; render(); } }, 'Use the options above'));
@@ -582,12 +590,19 @@ function showError(e) {
     e.hint ? el('div', { style: 'margin-top:6px', text: 'Fix: ' + e.hint }) : null));
 }
 
+function qcBlock(q) {
+  if (!q || !q.length) return null;
+  const bad = q.filter((x) => x.level !== 'pass');
+  return el('details', { open: bad.length ? true : null },
+    el('summary', { class: 'sub', style: 'cursor:pointer', text: 'Quality checks: ' + q.filter((x) => x.level === 'pass').length + ' passed' + (bad.length ? ', ' + bad.length + ' to look at' : '') }),
+    ...q.map((x) => el('div', { class: x.level === 'pass' ? 'note' : x.level === 'fail' ? 'err' : 'warn', text: (x.level === 'pass' ? '✓ ' : x.level === 'fail' ? '✕ ' : '⚠ ') + x.check + ': ' + x.message })));
+}
 function showResult(r, dry) {
   if (!r || r.status === 'failed') { showError((r && r.error) || {}); $('resultRun').textContent = r && r.run_id || ''; return; }
   $('resultBox').classList.remove('hidden');
   $('resultTitle').textContent = dry ? 'Plan ready' : 'Your reel is ready';
   $('resultRun').textContent = r.run_id;
-  const hook = r.hook ? '“' + r.hook.text + '”' : 'No hook (style or toggle off)';
+  const hook = r.hook && r.hook.text ? '“' + r.hook.text + '”' : r.hook ? 'The strongest opening shot (no speech)' : 'No hook (style or toggle off)';
   const kpis = el('div', { class: 'kpis' },
     el('div', { class: 'kpi' }, el('b', { text: Math.round(r.length.actual) + 's' }), el('span', { text: 'of ' + r.length.target + 's target' })),
     el('div', { class: 'kpi' }, el('b', { text: String(r.cuts ?? '–') }), el('span', { text: 'cuts from ' + (r.clips ?? '?') + ' clips' })),
@@ -599,7 +614,9 @@ function showResult(r, dry) {
     !dry && r.project ? el('div', { class: 'note', text: 'Resolve project: ' + r.project + ' (open it in Resolve to tweak the timeline).' }) : null,
     !dry && r.verify ? el('div', { class: 'note', text: 'Checked: ' + r.verify.width + '×' + r.verify.height + ', ' + r.verify.fps + ' fps, ' + r.verify.duration + 's.' }) : null,
     !dry ? el('div', { class: 'note', text: r.sheet ? 'Logged to the brand Sheet.' : 'Logged locally (' + (r.sheet_error || 'no Sheet') + ').' }) : null,
-    dry ? el('div', { class: 'note', text: 'Looks right? Click Edit the video to render it.' }) : null,
+    dry ? el('div', { class: 'note', text: DIRECTED ? 'Approve this plan: click Approve & edit to render it.' : 'Looks right? Click Edit the video to render it.' }) : null,
+    qcBlock(r.qc),
+    !dry && r.engine_used ? el('div', { class: 'note', text: 'Rendered by: ' + (r.engine_used === 'resolve' ? 'DaVinci Resolve Studio' : 'Free engine (ffmpeg)') + '. Full render log saved with the run.' }) : null,
     r.music ? el('div', { class: 'note', text: 'Music: ' + (r.music.title || r.music.file) + ' · ' + r.music.source + ' (' + r.music.license + ')' }) : null,
     !dry && r.output ? el('div', { class: 'row' },
       el('button', { type: 'button', class: 'ghost', on: () => api('/api/reveal', { path: r.output }) }, 'Show in Finder'),
@@ -609,6 +626,34 @@ function showResult(r, dry) {
   kids.push(stats);
   $('resultBody').replaceChildren(el('div', { class: 'result' }, ...kids), postBlock(r, dry) || '');
   $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+let DIRECTED = false;
+async function planEdit() {
+  const text = $('dirText').value.trim();
+  if (!text) { $('dirText').focus(); return; }
+  $('dirGo').disabled = true; $('dirOut').replaceChildren(el('p', { class: 'note', text: 'Thinking about your edit…' }));
+  const { code, data } = await api('/api/director', { brand: S.brand, text });
+  $('dirGo').disabled = false;
+  if (code !== 200) { $('dirOut').replaceChildren(el('div', { class: 'err', text: data.error || 'Could not plan this.' })); return; }
+  const o = data.options;
+  const chips = [DATA.motions[o.motion], (o.pacing || '').replace('_', ' ') + ' pace', DATA.transitions[o.transition] + ' (' + o.transition_intensity + ')',
+    o.color_preset ? DATA.presets[o.color_preset] : 'brand look', o.length + 's'].filter(Boolean);
+  $('dirOut').replaceChildren(
+    el('p', { style: 'margin:12px 0 6px;font-weight:600', text: data.summary }),
+    el('div', { class: 'row' }, ...chips.map((c) => el('span', { class: 'chip', text: c }))),
+    el('ol', { class: 'note', style: 'margin:10px 0 0 18px;padding:0' }, ...data.plan.map((p) => el('li', { text: p }))),
+    ...(data.watch_outs || []).map((w) => el('div', { class: 'warn', text: '⚠ ' + w })),
+    el('div', { class: 'row', style: 'margin-top:10px' },
+      el('button', { type: 'button', class: 'go', style: 'min-height:44px;padding:0 16px', on: () => useDirection(o) }, 'Use this plan and preview it'),
+      el('span', { class: 'note', style: 'align-self:center', text: 'Nothing renders until you approve the preview.' })));
+}
+function useDirection(o) {
+  for (const k of ['style', 'pacing', 'motion', 'zoom', 'transition', 'transition_intensity', 'grade', 'letterbox', 'length', 'color_preset'])
+    if (o[k] !== undefined) S[k] = o[k];
+  S.music = !!o.music && !!brand().music; S.adjust = Object.assign({}, o.adjust || {});
+  S.sound = Object.assign({}, S.sound, o.sound || {}); PREV_STYLE = S.style; DIRECTED = true;
+  buildSliders(); buildVolumes(); render(); start(true);
 }
 
 async function startBatch() {
@@ -635,6 +680,8 @@ function showBatch(res) {
 async function boot() {
   const { data } = await api('/api/state');
   DATA = data;
+  $('dirSource').textContent = data.director === 'claude' ? 'Powered by Claude' : 'Offline mode (add a Claude key for smarter plans)';
+  $('dirGo').addEventListener('click', planEdit);
   if ($('ver')) $('ver').textContent = data.version ? '· build ' + data.version : '';
   const sb = brand(); S.end_card = !!sb.cta;
   $('clips').value = data.default_clips; S.clips = data.default_clips;

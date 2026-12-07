@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .. import batch as batch_mod, config, extras, ingest, looks, media, postcopy, publish, sound
+from .. import batch as batch_mod, config, director, extras, ingest, looks, media, postcopy, publish, sound
 from ..errors import FlowError
 
 HERE = Path(__file__).resolve().parent
@@ -306,6 +306,17 @@ def set_watch(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     return 200, watch_state()
 
 
+def direct(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """AI Creative Director: words → proposed settings + plan. Renders nothing."""
+    try:
+        b = config.load_brand(str(body.get("brand", "")))
+        return 200, director.direct(str(body.get("text", "")), b, config.load_platforms())
+    except ValueError as exc:
+        return 400, {"error": str(exc)}
+    except FlowError as exc:
+        return 400, {"error": str(exc)}
+
+
 def _summarise(res: dict[str, Any]) -> dict[str, Any]:
     out = {k: res.get(k) for k in ("run_id", "status", "error", "warnings", "hook", "length", "verify", "output",
                                    "project")}
@@ -325,6 +336,10 @@ def _summarise(res: dict[str, Any]) -> dict[str, Any]:
     out["brand"] = (res.get("run_id") or "").split("_")[1] if res.get("run_id") else None
     out["queued"] = res.get("queued")
     out["music"] = res.get("music")
+    out["qc"] = res.get("qc")
+    out["engine_used"] = res.get("engine_used")
+    out["render_log"] = res.get("render_log")
+    out["sound"] = res.get("sound")
     return out
 
 
@@ -388,7 +403,8 @@ class Handler(BaseHTTPRequestHandler):
                              "motions": {k: v["label"] for k, v in config.load_platforms().raw["motion"].items()},
                              "transitions": {k: v["label"] for k, v in config.load_platforms().raw["transitions"].items()},
                              "presets": {k: looks.LOOKS[k]["label"] for k in looks.PRESETS},
-                             "adjustments": list(looks.ADJUSTMENTS), "ambiences": list(sound.AMBIENCES), "version": build_version(),
+                             "adjustments": list(looks.ADJUSTMENTS), "ambiences": list(sound.AMBIENCES),
+                             "director": "claude" if director.credential_available() else "offline", "version": build_version(),
                              "watch": watch_state(), "queue": post_queue()})
         elif u.path.startswith("/api/job/"):
             job = _JOBS.get(u.path.rsplit("/", 1)[-1])
@@ -406,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/run":
             code, data = start_job(body)
             self._json(code, data)
+        elif u.path == "/api/director":
+            self._json(*direct(body))
         elif u.path == "/api/batch":
             self._json(*start_batch(body))
         elif u.path == "/api/post":

@@ -95,6 +95,23 @@ Every run also appends to `runs/flow_log.csv`; live runs append to the brand She
 - **Google Sheets log**: `python -m tygflow sheets-setup --brand sb` creates the `Flow Log`, `Post Queue` and
   `Flow Errors` tabs and writes a test row.
 
+## Editing controls, sound and the AI Creative Director
+
+- **Brand creative profiles** (`brands/<id>/brand.yaml`): `default_style`, `default_grade`, `default_pacing`,
+  `default_motion`, `default_transition`, `default_transition_intensity`, `look`, `sound`. They fill the dashboard
+  when you pick a brand; anything you change by hand wins. "All brands at once" uses each brand's own profile.
+- **Editing pace** very_slow → fast, **motion style** + zoom, **transitions** + intensity (subtle = default),
+  **colour presets** + fine-tune sliders. *Keep product colours true* (on by default) limits colour moves.
+- **Slow motion** only from clips filmed at 50/60 fps (30 fps slow-mo looks choppy, so it is skipped).
+- **Sound design**: bundled TYG-owned sounds in `sounds/` (`scripts/make_sounds.py`) and music in
+  `brands/<id>/music/` (`scripts/make_music.py`). Add your own recordings to `brands/<id>/sfx/` with a
+  `licenses.yaml` entry (`file, source, license, proof, role: whoosh | impact | ambience_garden …`).
+- **AI Creative Director**: type what you want, get settings + a plan, preview it, then *Approve & edit*.
+  It uses Claude (`claude-opus-5-5`) when you are signed in, and a keyword reader offline. Sign in once:
+  `ant auth login` (or store a key: `security add-generic-password -s tygflow -a ANTHROPIC_API_KEY -w`).
+- **Quality checks** run before every render (a fail stops it) and every run writes `render_log.json`
+  with the engine that really rendered, all settings, timings, output and errors.
+
 ## Tests
 
 ```
