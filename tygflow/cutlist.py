@@ -193,6 +193,34 @@ def build_edit(clip_order: list[str], keeps: dict[str, list[Range]], *, target: 
     return out, warnings
 
 
+def snap_to_beats(segments: list[Segment], beat: float, durations: dict[str, float]) -> list[Segment]:
+    """Make every shot a whole number of beats so cuts land on the music's beat.
+    Rounds against the running error so the total length stays where it was;
+    never runs past the clip or into another shot from the same clip."""
+    if not beat or beat <= 0:
+        return segments
+    limits: dict[int, float] = {}
+    for i, s in enumerate(segments):
+        nxt = [o.src_in for o in segments if o.clip_id == s.clip_id and o.src_in >= s.src_out - EPS and o is not s]
+        limits[i] = min([durations.get(s.clip_id, s.src_out)] + nxt)
+    out: list[Segment] = []
+    want = done = 0.0
+    for i, s in enumerate(segments):
+        want += s.length
+        n = max(1, round((want - done) / beat))
+        while n > 0 and s.src_in + n * beat > limits[i] + EPS:
+            n -= 1
+        if n == 0:
+            continue
+        out.append(Segment(s.clip_id, s.src_in, round(s.src_in + n * beat, 3), role=s.role))
+        done += n * beat
+    rec = 0.0
+    for s in out:
+        s.rec_in = round(rec, 3)
+        rec += s.length
+    return out
+
+
 def check(segments: list[Segment], durations: dict[str, float]) -> list[str]:
     """Return a list of problems (empty = valid)."""
     problems: list[str] = []

@@ -346,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/state":
             default = config.project_root() / "samples" / "sb"
             self._json(200, {"status": status(), "brands": brands(), "history": history(),
-                             "default_clips": str(default), "lengths": [15, 30, 45, 60],
+                             "default_clips": str(default), "lengths": config.load_platforms().allowed_lengths,
                              "watch": watch_state(), "queue": post_queue()})
         elif u.path.startswith("/api/job/"):
             job = _JOBS.get(u.path.rsplit("/", 1)[-1])

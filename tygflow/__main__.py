@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--style", default="hook_first", choices=["hook_first", "product_showcase", "cinematic", "talking_head"])
     r.add_argument("--grade", default="natural", choices=list(config.GRADE_MODES))
     r.add_argument("--format", default="9:16", choices=["9:16", "4:5", "1:1", "16:9"])
-    r.add_argument("--length", type=int, default=30, choices=[15, 30, 45, 60])
+    r.add_argument("--length", type=int, default=30, choices=[10, 15, 30, 45, 60])
     r.add_argument("--no-captions", action="store_true")
     r.add_argument("--no-end-card", action="store_true")
     r.add_argument("--no-auto-hook", action="store_true")
@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     def common(x):
         x.add_argument("--style", default="hook_first", choices=["hook_first", "product_showcase", "cinematic", "talking_head"])
         x.add_argument("--grade", default="natural", choices=list(config.GRADE_MODES))
-        x.add_argument("--length", type=int, default=30, choices=[15, 30, 45, 60])
+        x.add_argument("--length", type=int, default=30, choices=[10, 15, 30, 45, 60])
         x.add_argument("--engine", default="ffmpeg", choices=["ffmpeg", "resolve"])
         x.add_argument("--music", action="store_true", help="add a licensed music bed")
         x.add_argument("--intro", action="store_true", help="prepend the brand intro clip")

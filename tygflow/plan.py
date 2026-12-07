@@ -26,8 +26,12 @@ class Analyzers:
     rgb: Callable[[Path, float], tuple[float, float, float]] = media.mean_rgb
     probe: Callable[[Path], list[ingest.Clip]] = ingest.scan
     intro_seconds: Callable[[Any], float] = field(default=None)  # type: ignore[assignment]
+    beat: Callable[[Path], float | None] = field(default=None)  # type: ignore[assignment]
 
     def __post_init__(self):
+        if self.beat is None:
+            from .extras import beat_period
+            self.beat = beat_period
         if self.intro_seconds is None:
             from .extras import intro_seconds
             self.intro_seconds = intro_seconds
@@ -137,12 +141,28 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         target = float(max(fits)) if fits else round(usable, 3)
         warnings.append(f"the clips only have {usable:.0f}s of usable footage, so this is a "
                         f"{target:.0f}s reel instead of {opts.length}s (add more clips for a longer one)")
+    # -- beat sync: with licensed music, shots last a whole number of beats
+    music_plan: dict[str, Any] = {"enabled": opts.music, "track": opts.music_track}
+    max_seg = style.get("max_segment_seconds")
+    if opts.music:
+        with step("music"):
+            from . import extras
+            tracks, _ = extras.licensed_tracks(brand)
+            track = extras.pick_track(tracks, run_id, opts.music_track)
+            music_plan.update(file=track["file"], path=track["path"])
+            if style.get("beat_sync") and max_seg:
+                beat = an.beat(Path(track["path"]))
+                if beat:
+                    max_seg = extras.beat_shot_length(float(max_seg), beat)
+                    music_plan.update(beat=beat, bpm=round(60 / beat, 1), shot=max_seg)
     with step("cutlist"):
         segments, w = cutlist.build_edit([c.id for c in clips], keeps, target=target,
                                          end_card=end_card_s + intro_s, hook=hook_tuple,
-                                         max_segment=style.get("max_segment_seconds"),
+                                         max_segment=max_seg,
                                          min_segment=cut["min_segment"])
         warnings += w
+        if music_plan.get("beat"):
+            segments = cutlist.snap_to_beats(segments, music_plan["beat"], durations)
         problems = cutlist.check(segments, durations)
         if problems:
             raise FlowError("cutlist", "; ".join(problems))
@@ -219,7 +239,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                      "template": str(brand.end_card_template) if brand.end_card_template
                      and brand.end_card_template.exists() else None},
         "intro": {"enabled": opts.intro, "seconds": intro_s},
-        "music": {"enabled": opts.music, "track": opts.music_track},
+        "music": music_plan,
         "length": {"target": target, "requested": opts.length, "actual": round(total, 3),
                    "within_tolerance": within},
         "render": {"name": run_id, "format": "mp4", "codec": "H264",

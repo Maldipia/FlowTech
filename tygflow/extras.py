@@ -158,3 +158,40 @@ def add_intro(brand: Brand, src: Path, dst: Path, width: int, height: int, fps: 
         dst.unlink(missing_ok=True)
         raise FlowError("intro", proc.stderr.decode("utf-8", "replace").strip()[-300:])
     return dst
+
+
+def beat_period(track: Path, *, sr: int = 11025, lo_bpm: float = 60.0, hi_bpm: float = 180.0) -> float | None:
+    """Seconds per beat of a music track (spectral-flux autocorrelation), or None."""
+    import numpy as np
+    proc = subprocess.run(media.fix(["ffmpeg", "-v", "error", "-i", str(track), "-t", "60", "-ac", "1",
+                                     "-ar", str(sr), "-f", "f32le", "-"]), capture_output=True, timeout=300)
+    x = np.frombuffer(proc.stdout, dtype=np.float32)
+    hop, win = 256, 1024
+    if proc.returncode != 0 or len(x) < sr * 3:
+        return None
+    frames = np.lib.stride_tricks.sliding_window_view(x, win)[::hop] * np.hanning(win)
+    spec = np.abs(np.fft.rfft(frames, axis=1))
+    flux = np.maximum(np.diff(np.log1p(spec), axis=0), 0).sum(1)
+    if flux.std() == 0:
+        return None
+    flux = (flux - flux.mean()) / flux.std()
+    fps = sr / hop
+    ac = np.correlate(flux, flux, "full")[len(flux) - 1:]
+    lo, hi = int(fps * 60 / hi_bpm), int(fps * 60 / lo_bpm) + 1
+    if hi >= len(ac) or ac[1] <= 0:
+        return None
+    seg = ac[lo:hi]
+    best = float(seg.max())
+    if best / ac[1] < 0.05:                 # no clear pulse (ambient pad, speech)
+        return None
+    # shortest lag whose peak is nearly as strong as the best: avoids picking half tempo
+    peaks = [i for i in range(1, len(seg) - 1) if seg[i] >= seg[i - 1] and seg[i] >= seg[i + 1]
+             and seg[i] >= 0.8 * best]
+    lag = lo + (peaks[0] if peaks else int(np.argmax(seg)))
+    return round(lag / fps, 4)
+
+
+def beat_shot_length(max_segment: float, beat: float) -> float:
+    """Longest whole number of beats that fits in max_segment (at least one beat)."""
+    n = max(1, int(max_segment / beat + 1e-6))
+    return round(n * beat, 4)

@@ -627,3 +627,48 @@ def test_luntian_defaults_to_cinematic_in_dashboard():
     assert lun["default_style"] == "cinematic" and lun["default_grade"] == "cinematic"
     sb = next(b for b in server.brands() if b["id"] == "sb")
     assert sb["default_style"] == "hook_first"
+
+
+# ------------------------------------------------------------- beat sync
+
+def _clicks(path: Path, bpm: float, secs: float = 12.0):
+    """A click track: short 1 kHz blips every beat over a quiet pad."""
+    period = 60.0 / bpm
+    expr = f"if(lt(mod(t,{period:.4f}),0.03),0.8*sin(2*PI*1000*t),0)+0.02*sin(2*PI*110*t)"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                    f"aevalsrc='{expr}':s=44100:d={secs}", str(path)], check=True)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+@pytest.mark.parametrize("bpm", [62, 90, 120])
+def test_beat_period_detects_tempo(tmp_path, bpm):
+    f = tmp_path / "clicks.wav"
+    _clicks(f, bpm)
+    got = extras.beat_period(f)
+    assert got is not None and abs(got - 60 / bpm) < 0.03, got
+
+
+def test_beat_shot_length():
+    assert extras.beat_shot_length(2.0, 0.975) == 1.95       # 2 beats of a 61.5 BPM track
+    assert extras.beat_shot_length(2.0, 0.5) == 2.0          # 4 beats at 120 BPM
+    assert extras.beat_shot_length(2.0, 2.4) == 2.4          # never shorter than one beat
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_cinematic_with_music_cuts_on_the_beat(quiet_broll, flow_root, tmp_path):
+    from tygflow import plan as plan_mod
+    b = config.load_brand("luntian")
+    d = extras.music_dir(b)
+    d.mkdir(exist_ok=True)
+    _clicks(d / "slow.wav", 62, 30)
+    (d / "licenses.yaml").write_text(yaml.safe_dump({"tracks": [
+        {"file": "slow.wav", "title": "Slow", "source": "own", "license": "made in-house", "proof": "test"}]}))
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=10,
+                             style="cinematic", grade="cinematic", music=True, end_card=False)
+    p = plan_mod.build(opts, config.load_brand("luntian"), config.load_platforms(), dry_run=True)
+    beat = p["music"]["beat"]
+    assert abs(beat - 60 / 62) < 0.03 and p["music"]["shot"] == pytest.approx(2 * beat, abs=0.01)
+    body = [s for s in p["timeline"] if s["role"] != "endcard"]
+    on_beat = [s for s in body[:-1] if abs((s["rec_out"] / beat) - round(s["rec_out"] / beat)) < 0.05]
+    assert len(on_beat) >= len(body[:-1]) * 0.6          # most cuts land on a beat
+    assert p["length"]["target"] == 10 and p["length"]["within_tolerance"]

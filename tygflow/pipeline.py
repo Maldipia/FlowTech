@@ -65,7 +65,8 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
                 say("Adding licensed music")
                 with step("music"):
                     tracks, _ = extras.licensed_tracks(brand)
-                    track = extras.pick_track(tracks, run_id, opts.music_track)
+                    chosen = (the_plan.get("music") or {}).get("file") or opts.music_track
+                    track = extras.pick_track(tracks, run_id, chosen)
                     result["music"] = {k: track.get(k) for k in ("file", "title", "source", "license", "proof")}
                     final = extras.add_music(final, Path(track["path"]), out_dir / f"{run_id}_music.mp4")
             if opts.intro:
