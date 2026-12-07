@@ -564,3 +564,66 @@ def test_tiny_footage_uses_what_there_is(quiet_broll, tmp_path):
                              end_card=False)
     p = plan_mod.build(opts, config.load_brand("luntian"), config.load_platforms(), analyzers=an, dry_run=True)
     assert p["length"]["target"] == pytest.approx(6.0, abs=0.2) and p["length"]["within_tolerance"]
+
+
+# ------------------------------------------------------------ cinematic
+
+def _cine_plan(tmp_path, durations=(9.0, 9.0, 9.0), lengths=(4.0, 4.0, 4.0)):
+    clips, timeline, rec = [], [], 0.0
+    for i, (d, ln) in enumerate(zip(durations, lengths)):
+        clips.append({"id": f"c{i}", "path": f"/x/c{i}.mov", "duration": d, "has_audio": True})
+        timeline.append({"clip_id": f"c{i}", "role": "body", "src_in": 1.0, "src_out": 1.0 + ln,
+                         "rec_in": rec, "rec_out": rec + ln, "length": ln})
+        rec += ln
+    return {"frame": {"width": 1080, "height": 1920, "fps": 30}, "clips": clips, "timeline": timeline,
+            "grade": {"mode": "cinematic", "cdl": {c["id"]: {"Slope": "1 1 1"} for c in clips}},
+            "style": {"id": "cinematic", "transition": "crossfade", "transition_seconds": 0.6, "push_in": True},
+            "look": {"letterbox": True}, "end_card": {"seconds": 2.5}, "render": {"path": str(tmp_path / "o.mp4")}}
+
+
+def test_cinematic_graph_dissolves_without_changing_length(tmp_path):
+    from tygflow import ffmpeg_backend as fb
+    plan = _cine_plan(tmp_path)
+    assert fb.handles(plan) == [0.6, 0.6, 0.0]
+    cmd = fb.build_cmd(plan, None, tmp_path / "o.mp4")
+    g = cmd[cmd.index("-filter_complex") + 1]
+    assert g.count("xfade=transition=fade") == 2 and g.count("acrossfade") == 2
+    assert "offset=4.000" in g and "offset=8.000" in g          # dissolves land on the planned cut points
+    assert "zoompan" in g and "vignette" in g and "noise=" in g and "drawbox" in g
+    # each shot reads 0.6 s of spare footage past its out-point for the dissolve
+    assert cmd[cmd.index("/x/c0.mov") - 2] == "4.600"
+
+
+def test_no_spare_footage_means_hard_cut(tmp_path):
+    from tygflow import ffmpeg_backend as fb
+    plan = _cine_plan(tmp_path, durations=(5.0, 9.0, 9.0))      # c0 ends at 5.0: no handle
+    assert fb.handles(plan)[0] == 0.0
+    g = fb.build_cmd(plan, None, tmp_path / "o.mp4")
+    g = g[g.index("-filter_complex") + 1]
+    assert "concat=n=2" in g and g.count("xfade") == 1
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_cinematic_luntian_real_render(quiet_broll, tmp_path):
+    from tygflow import media
+    from tygflow.pipeline import run
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=15,
+                             style="cinematic", grade="cinematic", letterbox=True, end_card=False)
+    res = run(opts, dry_run=False, log_to_sheet=False)
+    assert res["status"] == "success", res.get("error")
+    assert abs(res["verify"]["duration"] - 15) <= 1.5
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    assert plan["style"]["transition"] == "crossfade" and plan["look"]["letterbox"]
+    # bars really are black at the top and bottom
+    out = Path(res["output"])
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "3", "-i", str(out), "-frames:v", "1", "-vf",
+                          "crop=1080:100:0:0,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+    assert raw and max(raw) < 30
+
+
+def test_luntian_defaults_to_cinematic_in_dashboard():
+    from tygflow.ui import server
+    lun = next(b for b in server.brands() if b["id"] == "luntian")
+    assert lun["default_style"] == "cinematic" and lun["default_grade"] == "cinematic"
+    sb = next(b for b in server.brands() if b["id"] == "sb")
+    assert sb["default_style"] == "hook_first"

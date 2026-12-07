@@ -26,32 +26,75 @@ def _gains(cdl: dict[str, str]) -> tuple[float, float, float]:
     return r, g, b
 
 
-def video_chain(idx: int, plan: dict[str, Any], clip_id: str | None, lut_name: str | None) -> str:
+FILM_LOOK = ("eq=contrast=1.06:saturation=0.86:gamma=0.98,"
+             "colorbalance=rs=-0.03:bs=0.05:rh=0.05:bh=-0.04,"   # cool shadows, warm highlights
+             "vignette=angle=PI/5,"
+             "noise=alls=4:allf=t+u")                             # fine moving film grain
+LETTERBOX = 0.09            # each bar = 9% of the frame height
+
+
+def video_chain(idx: int, plan: dict[str, Any], clip_id: str | None, lut_name: str | None,
+                out_label: str | None = None) -> str:
     f = plan["frame"]
     w, h, fps = f["width"], f["height"], f["fps"]
     parts = []
     g = plan["grade"]
+    style = plan.get("style") or {}
+    look = plan.get("look") or {}
     if clip_id is not None:            # footage, not the end card
-        if g["mode"] == "natural":
+        if g["mode"] in ("natural", "cinematic"):
             r, gg, b = _gains(g["cdl"][clip_id])
             parts.append(f"colorchannelmixer=rr={r}:gg={gg}:bb={b}")
         elif g["mode"] == "brand" and lut_name:
             parts.append(f"lut3d=file={lut_name}")
     parts += [f"scale={w}:{h}:force_original_aspect_ratio=increase", f"crop={w}:{h}",
-              f"fps={fps}", "setsar=1", "format=yuv420p"]
-    return f"[{idx}:v]" + ",".join(parts) + f"[v{idx}]"
+              f"fps={fps}", "setsar=1"]
+    if clip_id is not None:
+        if style.get("push_in"):       # slow, steady push-in (max 8%)
+            parts.append(f"zoompan=z='min(1+0.0006*on,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                         f":d=1:s={w}x{h}:fps={fps}")
+        if g["mode"] == "cinematic":
+            parts.append(FILM_LOOK)
+        if look.get("letterbox"):
+            bar = int(h * LETTERBOX)
+            parts.append(f"drawbox=x=0:y=0:w=iw:h={bar}:color=black:t=fill,"
+                         f"drawbox=x=0:y=ih-{bar}:w=iw:h={bar}:color=black:t=fill")
+    parts += ["format=yuv420p", "settb=AVTB"]     # same timebase everywhere so dissolves line up
+    return f"[{idx}:v]" + ",".join(parts) + f"[{out_label or f'v{idx}'}]"
+
+
+def handles(plan: dict[str, Any]) -> list[float]:
+    """Extra source seconds after each shot, used to dissolve into the next one
+    without shortening the timeline. 0 = hard cut (no spare footage)."""
+    style = plan.get("style") or {}
+    d = float(style.get("transition_seconds") or 0) if style.get("transition") == "crossfade" else 0.0
+    segs = plan["timeline"]
+    if d <= 0:
+        return [0.0] * len(segs)
+    durs = {c["id"]: float(c["duration"]) for c in plan["clips"]}
+    out = []
+    for i, seg in enumerate(segs):
+        if i == len(segs) - 1 or seg["role"] == "endcard":
+            out.append(0.0)
+            continue
+        spare = durs.get(seg["clip_id"], 0.0) - seg["src_out"]
+        t = round(min(d, spare, seg["length"] / 2, segs[i + 1]["length"] / 2), 3)
+        out.append(t if t >= 0.2 else 0.0)
+    return out
 
 
 def build_cmd(plan: dict[str, Any], endcard_path: Path | None, out: Path,
               lut_name: str | None = None) -> list[str]:
     clips = {c["id"]: c for c in plan["clips"]}
     cmd = ["ffmpeg", "-y", "-hide_banner", "-v", "error"]
-    chains, labels, n = [], [], 0
-    for seg in plan["timeline"]:
+    chains, pieces, n = [], [], 0          # pieces: (vlabel, alabel, length incl. tail, tail)
+    tails = handles(plan)
+    for i, seg in enumerate(plan["timeline"]):
         if seg["role"] == "endcard":
             continue
         c = clips[seg["clip_id"]]
-        length = seg["src_out"] - seg["src_in"]
+        tail = tails[i]
+        length = seg["src_out"] - seg["src_in"] + tail
         cmd += ["-ss", f"{seg['src_in']:.3f}", "-t", f"{length:.3f}", "-i", c["path"]]
         v = n
         n += 1
@@ -64,7 +107,7 @@ def build_cmd(plan: dict[str, Any], endcard_path: Path | None, out: Path,
             n += 1
         chains.append(f"{a}aresample={AUDIO_RATE},aformat=channel_layouts=stereo,"
                       f"atrim=0:{length:.3f},apad=whole_dur={length:.3f}[a{v}]")
-        labels.append(f"[v{v}][a{v}]")
+        pieces.append((f"v{v}", f"a{v}", length, tail))
     if endcard_path is not None:
         secs = float(plan["end_card"]["seconds"])
         cmd += ["-t", f"{secs:.3f}", "-i", str(endcard_path)]
@@ -73,9 +116,28 @@ def build_cmd(plan: dict[str, Any], endcard_path: Path | None, out: Path,
         chains.append(video_chain(v, plan, None, None))
         chains.append(f"[{v}:a]aresample={AUDIO_RATE},aformat=channel_layouts=stereo,"
                       f"apad=whole_dur={secs:.3f},atrim=0:{secs:.3f}[a{v}]")
-        labels.append(f"[v{v}][a{v}]")
-    graph = ";".join(chains) + ";" + "".join(labels) + f"concat=n={len(labels)}:v=1:a=1[vout][aout]"
-    cmd += ["-filter_complex", graph, "-map", "[vout]", "-map", "[aout]",
+        pieces.append((f"v{v}", f"a{v}", secs, 0.0))
+    if any(p[3] for p in pieces):
+        # dissolve chain: each shot carries `tail` spare seconds that overlap the next shot
+        accv, acca, acc_len, prev_tail = pieces[0][0], pieces[0][1], pieces[0][2], pieces[0][3]
+        for k, (vl, al, ln, tl) in enumerate(pieces[1:], 1):
+            nv, na = f"xv{k}", f"xa{k}"
+            if prev_tail > 0:
+                off = acc_len - prev_tail
+                chains.append(f"[{accv}][{vl}]xfade=transition=fade:duration={prev_tail:.3f}:offset={off:.3f}[{nv}]")
+                chains.append(f"[{acca}][{al}]acrossfade=d={prev_tail:.3f}:c1=tri:c2=tri[{na}]")
+                acc_len = off + ln
+            else:
+                chains.append(f"[{accv}][{acca}][{vl}][{al}]concat=n=2:v=1:a=1[{nv}][{na}]")
+                acc_len += ln
+            accv, acca, prev_tail = nv, na, tl
+        graph = ";".join(chains)
+        vout, aout = accv, acca
+    else:
+        labels = "".join(f"[{p[0]}][{p[1]}]" for p in pieces)
+        graph = ";".join(chains) + ";" + labels + f"concat=n={len(pieces)}:v=1:a=1[vout][aout]"
+        vout, aout = "vout", "aout"
+    cmd += ["-filter_complex", graph, "-map", f"[{vout}]", "-map", f"[{aout}]",
             "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
             "-r", str(plan["frame"]["fps"]), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
             str(out)]

@@ -72,6 +72,16 @@ edit_styles:
     cut_retakes: true
     cut_fillers: true
     max_segment_seconds: 2.5
+  cinematic:
+    label: Cinematic
+    hook_first: true           # only when someone speaks; scenery opens on the first shot
+    cut_silence: true          # never applied to no-speech b-roll
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 4.5   # longer, calmer shots
+    transition: crossfade      # soft dissolves between shots (free engine)
+    transition_seconds: 0.6
+    push_in: true              # slow camera push-in on every shot
   talking_head:
     label: Talking-head clean-up
     hook_first: false

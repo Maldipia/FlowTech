@@ -8,6 +8,8 @@ what: Tagaytay accommodation
 voice: English/Taglish · lifestyle
 hook: Nature escape + value
 default_slot: Wed · Lifestyle
+default_style: cinematic
+default_grade: cinematic
 accent: '#6FCF97'
 grade:
   preset: Forest green

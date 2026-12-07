@@ -19,7 +19,7 @@ def _run(a) -> int:
         length=a.length, captions=not a.no_captions, end_card=not a.no_end_card,
         auto_hook=not a.no_auto_hook, cut_silence=not a.no_silence_cut, after_render=a.after_render,
         out_dir=Path(a.out).resolve() if a.out else None, engine=a.engine, music=a.music,
-        music_track=a.music_track, intro=a.intro, slot=a.slot, queue_post=a.queue_post)
+        music_track=a.music_track, intro=a.intro, letterbox=a.letterbox, slot=a.slot, queue_post=a.queue_post)
     res = run(opts, dry_run=a.dry_run, log_to_sheet=a.log_sheet)
     print(json.dumps(res, indent=2, ensure_ascii=False, default=str))
     return 0 if res["status"] in ("success", "dry-run") else 1
@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="edit a clip folder for a brand")
     r.add_argument("--brand", required=True, choices=config.BRAND_IDS)
     r.add_argument("--clips", required=True)
-    r.add_argument("--style", default="hook_first", choices=["hook_first", "product_showcase", "talking_head"])
+    r.add_argument("--style", default="hook_first", choices=["hook_first", "product_showcase", "cinematic", "talking_head"])
     r.add_argument("--grade", default="natural", choices=list(config.GRADE_MODES))
     r.add_argument("--format", default="9:16", choices=["9:16", "4:5", "1:1", "16:9"])
     r.add_argument("--length", type=int, default=30, choices=[15, 30, 45, 60])
@@ -185,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--after-render", default="export", choices=["export", "metricool"])
     r.add_argument("--engine", default="ffmpeg", choices=["ffmpeg", "resolve"],
                    help="ffmpeg = free, fully automatic (default); resolve = needs DaVinci Resolve Studio")
+    r.add_argument("--letterbox", action="store_true", help="thin cinema bars top and bottom")
     r.add_argument("--slot", choices=["product", "lifestyle", "promo", "community"],
                    help="post slot for the caption (default: the brand's own)")
     r.add_argument("--out", help="runs folder (default tyg-flow/runs)")
@@ -193,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="also log dry runs to the brand Sheet (live runs always do)")
     r.set_defaults(fn=_run)
     def common(x):
-        x.add_argument("--style", default="hook_first", choices=["hook_first", "product_showcase", "talking_head"])
+        x.add_argument("--style", default="hook_first", choices=["hook_first", "product_showcase", "cinematic", "talking_head"])
         x.add_argument("--grade", default="natural", choices=list(config.GRADE_MODES))
         x.add_argument("--length", type=int, default=30, choices=[15, 30, 45, 60])
         x.add_argument("--engine", default="ffmpeg", choices=["ffmpeg", "resolve"])

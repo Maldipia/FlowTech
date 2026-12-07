@@ -196,7 +196,7 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
 const $ = (id) => document.getElementById(id);
 const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', length: 30, captions: true,
   end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg', music: false, intro: false,
-  slot: null, queue_post: false };
+  slot: null, queue_post: false, letterbox: false };
 let DATA = null, JOB = null, POLL = null;
 
 function el(tag, attrs, ...kids) {
@@ -226,12 +226,12 @@ function render() {
   $('brandSay').textContent = b.name;
   $('brands').replaceChildren(...DATA.brands.map((x) => el('button', {
     type: 'button', class: 'opt', 'aria-pressed': String(x.id === S.brand), style: 'width:100%',
-    on: () => { S.brand = x.id; S.end_card = !!x.cta; S.slot = x.slot_id; if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural'; render(); } },
+    on: () => { S.brand = x.id; S.end_card = !!x.cta; S.slot = x.slot_id; S.style = x.default_style; S.grade = x.default_grade; S.letterbox = x.default_style === 'cinematic'; if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural'; render(); } },
     el('span', { class: 't', text: x.name }), el('span', { class: 'd', text: x.what }))));
-  opts('styles', [{ id: 'hook_first', label: 'Hook-first reel' }, { id: 'product_showcase', label: 'Product showcase' }, { id: 'talking_head', label: 'Talking-head clean-up' }], 'style');
-  opts('grades', [{ id: 'leave', label: 'Leave it' }, { id: 'natural', label: 'Natural' },
+  opts('styles', [{ id: 'hook_first', label: 'Hook-first reel' }, { id: 'product_showcase', label: 'Product showcase' }, { id: 'cinematic', label: 'Cinematic' }, { id: 'talking_head', label: 'Talking-head clean-up' }], 'style');
+  opts('grades', [{ id: 'leave', label: 'Leave it' }, { id: 'natural', label: 'Natural' }, { id: 'cinematic', label: 'Cinematic film look' },
     { id: 'brand', label: b.grade + ' (brand look)', off: !b.has_lut, why: 'Add brands/' + b.id + '/grade.cube first' }], 'grade');
-  $('gradeNote').textContent = b.has_lut ? '' : 'Brand look needs a LUT file: drop grade.cube into brands/' + b.id + '/.';
+  $('gradeNote').textContent = S.grade === 'cinematic' ? 'Even colour first, then soft contrast, cool shadows, warm highlights, vignette and fine grain.' : b.has_lut ? '' : 'Brand look needs a LUT file: drop grade.cube into brands/' + b.id + '/.';
   opts('formats', [{ id: '9:16', label: '9:16' }, { id: '4:5', label: '4:5' }, { id: '1:1', label: '1:1' }, { id: '16:9', label: '16:9' }], 'format');
   opts('lengths', DATA.lengths.map((n) => ({ id: n, label: n + 's' })), 'length');
   opts('caps', [{ id: true, label: 'On · brand style' }, { id: false, label: 'Off' }], 'captions');
@@ -258,7 +258,8 @@ function render() {
   const A = [
     { k: 'auto_hook', l: 'Auto-hook finder', d: 'Opens on the strongest 3 seconds: price, reveal or reaction.' },
     { k: 'cut_silence', l: 'Silence & retake cut', d: 'Drops dead air, repeated takes and filler words.' },
-    { k: null, l: 'Shot color match', d: 'Included in the Natural grade: evens out clips from different phones.', on: S.grade === 'natural' },
+    { k: null, l: 'Shot color match', d: 'Included in the Natural and Cinematic grades: evens out clips from different phones.', on: S.grade === 'natural' || S.grade === 'cinematic' },
+    { k: 'letterbox', l: 'Cinema bars', d: 'Thin black bars top and bottom for a film feel.' },
     { k: null, l: 'Beat sync', d: 'Lines cuts up with the brand music track.', soon: 'SOON' },
     { k: null, l: 'Price card from Sheet', d: 'Price, sizes or layaway terms on screen.', soon: 'SOON' },
     { k: null, l: 'Cover frame + title', d: 'Sharpest frame plus title text.', soon: 'SOON' },
@@ -287,7 +288,7 @@ function render() {
   $('slot').textContent = b.slot;
   $('voice').textContent = b.voice;
   $('hook').textContent = b.hook;
-  $('gradeLabel').textContent = { leave: 'Leave it', natural: 'Natural', brand: b.grade }[S.grade];
+  $('gradeLabel').textContent = { leave: 'Leave it', natural: 'Natural', cinematic: 'Cinematic film look', brand: b.grade }[S.grade];
   $('outLabel').textContent = S.format + ' · ' + S.length + 's · captions ' + (S.captions ? 'on' : 'off');
   $('cta').textContent = b.cta || 'Not set yet [ASK PIA]';
   $('ecRow').replaceChildren(el('button', { type: 'button', class: 'tog', 'aria-pressed': String(S.end_card), disabled: !b.cta,
@@ -307,7 +308,8 @@ function render() {
     if (S.auto_hook || S.captions) st.push('Transcribe on this Mac (free, private)');
     if (S.cut_silence) st.push('Cut dead air, retakes and filler words');
     if (S.auto_hook && S.style !== 'talking_head') st.push('Open on the strongest hook');
-    st.push((S.grade === 'leave' ? 'Keep the original colour' : S.grade === 'natural' ? 'Even out colour and exposure' : 'Apply the ' + b.grade + ' look') + ', reframe to ' + S.format);
+    if (S.style === 'cinematic') st.push('Calm 4–5s shots with soft dissolves and a slow push-in');
+    st.push((S.grade === 'leave' ? 'Keep the original colour' : S.grade === 'natural' ? 'Even out colour and exposure' : S.grade === 'cinematic' ? 'Even out colour, then add the film look' + (S.letterbox ? ' and cinema bars' : '') : 'Apply the ' + b.grade + ' look') + ', reframe to ' + S.format);
     if (S.captions) st.push('Burn in captions inside the safe zones');
     if (S.end_card) st.push('Add the end card');
     if (S.music) st.push('Mix in licensed music under the voice');
@@ -517,7 +519,7 @@ async function boot() {
     const { code, data: d } = await api('/api/choose-folder', {});
     if (code === 200 && d.path) $('batchRoot').value = d.path;
   });
-  S.slot = brand().slot_id;
+  S.slot = brand().slot_id; S.style = brand().default_style; S.grade = brand().default_grade; S.letterbox = S.style === 'cinematic';
   chips(); history(); queue(); render(); folderChanged();
 }
 boot();

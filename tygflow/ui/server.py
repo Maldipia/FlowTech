@@ -76,6 +76,8 @@ def brands() -> list[dict[str, Any]]:
             "hook": b["hook"], "slot": b["default_slot"], "cta": b.cta, "grade": b["grade"]["preset"],
             "has_lut": bool(b.lut_path and b.lut_path.exists()), "has_sheet": bool(b.sheet_id),
             "slot_id": postcopy.slot_from_label(b["default_slot"]),
+            "default_style": b.raw.get("default_style", "hook_first"),
+            "default_grade": b.raw.get("default_grade", "natural"),
             "music": len(tracks), "music_problems": problems,
             "has_intro": bool(extras.intro_path(b) and extras.intro_path(b).exists()),
             "has_n8n": all(publish.endpoint(bid)),
@@ -135,6 +137,7 @@ def base_options(body: dict[str, Any]) -> dict[str, Any]:
         "captions": bool(body.get("captions", True)), "end_card": bool(body.get("end_card", True)),
         "auto_hook": bool(body.get("auto_hook", True)), "cut_silence": bool(body.get("cut_silence", True)),
         "music": bool(body.get("music", False)), "intro": bool(body.get("intro", False)),
+        "letterbox": bool(body.get("letterbox", False)),
         "queue_post": bool(body.get("queue_post", False)),
         "engine": "resolve" if body.get("engine") == "resolve" else "ffmpeg"}
     if body.get("slot"):

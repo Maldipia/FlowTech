@@ -123,6 +123,9 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     if opts.intro:
         with step("intro"):
             intro_s = an.intro_seconds(brand)
+    if opts.engine == "resolve" and (opts.grade == "cinematic" or style.get("transition") or opts.letterbox):
+        warnings.append("Resolve builds the cuts and the natural grade; the cinematic film look, dissolves "
+                        "and bars are added by the free engine only")
     if broll_ids:
         warnings.append(f"no speech in {len(broll_ids)} clip(s), kept them whole (no silence cut)")
     # -- fit the length to the footage: never promise more than the clips hold
@@ -152,7 +155,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     with step("grade"):
         if opts.grade == "brand":
             grade_plan["lut"] = str(brand.lut_path)
-        elif opts.grade == "natural":
+        elif opts.grade in ("natural", "cinematic"):
             grade_plan["cdl"] = {c.id: grade.natural_cdl(grade.sample_rgb(Path(c.path), c.duration, an.rgb))
                                  for c in clips}
 
@@ -197,7 +200,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         "options": {"style": opts.style, "grade": opts.grade, "format": opts.format, "length": opts.length,
                     "captions": opts.captions, "end_card": opts.end_card, "auto_hook": opts.auto_hook,
                     "cut_silence": opts.cut_silence, "after_render": opts.after_render,
-                    "music": opts.music, "intro": opts.intro, "slot": opts.slot},
+                    "music": opts.music, "intro": opts.intro, "slot": opts.slot,
+                    "letterbox": opts.letterbox},
         "frame": {"width": width, "height": height, "fps": fps},
         "out_dir": str(out_dir),
         "clips": clip_dicts,
@@ -206,6 +210,10 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         "keep_ranges": {k: [list(r) for r in v] for k, v in keeps.items()},
         "timeline": timeline,
         "grade": grade_plan,
+        "style": {"id": opts.style, "transition": style.get("transition") or "cut",
+                  "transition_seconds": float(style.get("transition_seconds") or 0),
+                  "push_in": bool(style.get("push_in"))},
+        "look": {"letterbox": opts.letterbox},
         "captions": cap_plan,
         "end_card": {"enabled": opts.end_card, "seconds": end_card_s, "cta": brand.cta,
                      "template": str(brand.end_card_template) if brand.end_card_template

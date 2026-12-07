@@ -17,7 +17,7 @@ import yaml
 from .errors import ConfigError
 
 BRAND_IDS = ("mhc", "tgb", "sb", "yani", "luntian", "aster")
-GRADE_MODES = ("leave", "natural", "brand")
+GRADE_MODES = ("leave", "natural", "cinematic", "brand")
 CAPTION_POSITIONS = ("lower_third", "center", "upper_third")
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -202,6 +202,7 @@ class RunOptions:
     out_dir: Path | None = None
     fps: int | None = None
     engine: str = "ffmpeg"          # ffmpeg (free, default) | resolve (needs Studio)
+    letterbox: bool = False         # thin cinema bars top + bottom (footage only)
     music: bool = False             # licensed bed from brands/<id>/music (licenses.yaml)
     music_track: str | None = None  # file or title; default = picked per run
     intro: bool = False             # prepend brands/<id>/intro.mp4
