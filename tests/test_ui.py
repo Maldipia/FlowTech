@@ -156,3 +156,13 @@ def test_build_version_and_beat_sync_tile():
     html = (server.HERE / "index.html").read_text()
     assert "'Beat sync'" in html and "soon: 'SOON' }," not in html.split("'Beat sync'")[1].split("\n")[0]
     assert 'id="ver"' in html
+
+
+def test_no_coming_soon_tiles():
+    """Pia read greyed 'SOON' / 'PHASE 3' tiles as broken features: only working controls are shown."""
+    from tygflow.ui import server
+    html = (server.HERE / "index.html").read_text()
+    for gone in ("soon: 'SOON'", "PHASE 2", "PHASE 3", "PHASE 4", "Hook versions to test", "Price card from Sheet"):
+        assert gone not in html
+    for tile in ("'Steady shots'", "'Slow motion'", "'Beat sync'", "'Cinema bars'"):
+        assert tile in html

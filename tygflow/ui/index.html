@@ -45,6 +45,7 @@ h2{margin:0;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:u
 .tog{min-height:44px;padding:12px 14px;border-radius:12px;cursor:pointer;text-align:left;background:#16181D;color:var(--mute);border:1px dashed var(--line)}
 .tog[aria-pressed="true"]{background:#1F2229;color:var(--ink);border:1px solid var(--accent)}
 .tog:disabled{cursor:not-allowed;opacity:.5}
+.tog.auto{cursor:default}.tog.auto:disabled{opacity:1}
 .tog .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tog .l{font-weight:600;font-size:14px}.tog .m{font-size:11px;font-weight:700;letter-spacing:.04em}
 .tog .d{display:block;font-size:12px;line-height:1.4;opacity:.85;margin-top:4px}
@@ -155,7 +156,6 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
     <div class="head"><h2>8 · Advanced</h2><span class="sub">Tap to turn on or off</span></div>
     <div class="grid2t" id="advanced"></div>
     <div class="grid2">
-      <div><span class="sub">Hook versions to test</span><div class="row" id="variants" style="margin-top:8px"></div></div>
       <div><span class="sub">Start the edit</span><div class="row" id="triggers" style="margin-top:8px"></div><span class="note" id="watchNote"></span></div>
     </div>
   </section>
@@ -171,16 +171,6 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
     <div id="batchOut"></div>
   </section>
 
-  <section class="box">
-    <div class="head"><h2>9 · Platforms</h2><span class="soon">PHASE 2</span></div>
-    <div class="grid3" id="platforms"></div>
-    <p class="note">Captions in this edit already stay clear of the Instagram, Facebook, TikTok and YouTube buttons and caption areas. Per-platform cuts, captions and Metricool times come in Phase 2.</p>
-  </section>
-
-  <section class="box">
-    <div class="head"><h2>10 · Templates &amp; host</h2><span class="soon">PHASE 4</span></div>
-    <p class="note">Split-screen explainer, karaoke captions, AI voiceover, brand mascot and real-comment overlay. Copy-a-reel templates copy structure only, never footage, music or words.</p>
-  </section>
 
   <section class="box hidden" id="resultBox" aria-live="polite">
     <div class="head"><h2 id="resultTitle">Result</h2><span class="sub" id="resultRun"></span></div>
@@ -370,24 +360,19 @@ function render() {
     { k: 'cut_silence', l: 'Silence & retake cut', d: 'Drops dead air, repeated takes and filler words.' },
     { k: null, l: 'Shot color match', d: 'Included in the Natural, brand look and Cinematic grades: evens out clips from different phones.', on: ['natural', 'look', 'cinematic'].includes(S.grade) },
     { k: 'letterbox', l: 'Cinema bars', d: 'Thin black bars top and bottom for a film feel.' },
-    { k: 'beat', l: 'Beat sync', d: b.music ? 'Cuts land on the music beat. Tap to turn on (sets Licensed music on, and Cinematic if the style has no beat).' : 'Needs a music track for this brand (run git pull to get the bundled ones).', on: MOVING.includes(S.style) && S.music, off: !b.music,
+    { k: 'beat', l: 'Beat sync', d: b.music ? 'Cuts land on the music beat. Tap to switch (turns Licensed music on, and Cinematic if the style has no beat).' : 'Needs a music track for this brand (close Flow and double-click Flow.command to get the bundled ones).', on: MOVING.includes(S.style) && S.music, off: !b.music,
       tap: () => { if (MOVING.includes(S.style) && S.music) { S.music = false; } else { S.music = true; if (!MOVING.includes(S.style)) { S.style = 'cinematic'; PREV_STYLE = S.style; } } render(); } },
     { k: 'stabilize', l: 'Steady shots', d: 'Smooths shaky handheld clips (crops the edges slightly).' },
-    { k: null, l: 'Slow motion', d: 'One hero shot at half speed, only from clips filmed at 60fps (no choppy slow-mo).', on: MOVING.includes(S.style) },
-    { k: null, l: 'Price card from Sheet', d: 'Price, sizes or layaway terms on screen.', soon: 'SOON' },
-    { k: null, l: 'Cover frame + title', d: 'Sharpest frame plus title text.', soon: 'SOON' },
-    { k: null, l: 'Phone approval', d: 'Preview link: approve, pick a version or redo.', soon: 'PHASE 3' },
-    { k: null, l: 'Learns from results', d: 'Scores hooks from Metricool views after 48h.', soon: 'PHASE 3' }];
+    { k: null, l: 'Slow motion', d: 'Automatic with Cinematic, Dynamic and Aesthetic styles: one hero shot at half speed, only from clips filmed at 60fps (no choppy slow-mo).', on: MOVING.includes(S.style) }];
   $('advanced').replaceChildren(...A.map((a) => {
     const pressed = a.tap ? !!a.on : a.k ? S[a.k] : !!a.on;
-    return el('button', { type: 'button', class: 'tog', 'aria-pressed': String(pressed), disabled: !a.k || !!a.off,
+    const auto = !a.k && !a.tap;   // follows the style / grade by itself: shown plainly, not greyed out
+    return el('button', { type: 'button', class: 'tog' + (auto ? ' auto' : ''), 'aria-pressed': String(pressed), disabled: auto || !!a.off,
+      title: auto ? 'Automatic: follows the edit style and grade you picked' : null,
       on: a.tap || (a.k ? () => { S[a.k] = !S[a.k]; render(); } : null) },
-      el('span', { class: 'top' }, el('span', { class: 'l', text: a.l }), el('span', { class: 'm', text: a.soon || (pressed ? 'ON' : 'OFF') })),
+      el('span', { class: 'top' }, el('span', { class: 'l', text: a.l }), el('span', { class: 'm', text: auto ? (pressed ? 'AUTO ON' : 'AUTO OFF') : (pressed ? 'ON' : 'OFF') })),
       el('span', { class: 'd', text: a.d }));
   }));
-  $('variants').replaceChildren(el('button', { type: 'button', class: 'opt', 'aria-pressed': 'true' }, '1'),
-    el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '3'),
-    el('button', { type: 'button', class: 'opt', disabled: true, title: 'Phase 3' }, '5'));
   const SD = S.sound;
   const T = [
     { k: 'whoosh', l: 'Whoosh on transitions', d: 'A soft swoosh on each transition (or where the story moves on).' },
@@ -412,9 +397,6 @@ function render() {
     el('button', { type: 'button', class: 'opt', 'aria-pressed': String(!!W.on), on: () => !W.on && watch(true) }, 'Watch Drive folder'));
   $('watchNote').textContent = W.on ? 'Watching ' + W.inbox + '. Drop a folder of clips into its brand folder (e.g. sb/). ' + ((W.log || []).slice(-1)[0] || '')
     : (W.inbox ? 'Inbox: ' + W.inbox : 'Needs Google Drive for desktop with a "Flow Inbox" folder in My Drive.');
-  const P = [['Instagram Reels', '9:16 · max 5 hashtags'], ['Facebook Reels', '9:16 · 3–5 hashtags'], ['TikTok', '9:16 · 3–5 hashtags'],
-    ['YouTube Shorts', '9:16 · title ≤100 chars'], ['Threads', 'Clip or still · 1 topic tag'], ['Facebook feed', '4:5 · 3–5 hashtags']];
-  $('platforms').replaceChildren(...P.map(([n, d]) => el('div', { class: 'plat' }, el('b', { text: n }), d)));
 
   $('presetTitle').textContent = b.name + ' preset';
   $('slot').textContent = b.slot;
@@ -616,6 +598,14 @@ function showResult(r, dry) {
     !dry ? el('div', { class: 'note', text: r.sheet ? 'Logged to the brand Sheet.' : 'Logged locally (' + (r.sheet_error || 'no Sheet') + ').' }) : null,
     dry ? el('div', { class: 'note', text: DIRECTED ? 'Approve this plan: click Approve & edit to render it.' : 'Looks right? Click Edit the video to render it.' }) : null,
     qcBlock(r.qc),
+    r.timeline_files ? el('details', {},
+      el('summary', { class: 'sub', style: 'cursor:pointer', text: 'Finish it in DaVinci Resolve (free)' }),
+      el('ol', { class: 'note', style: 'margin:8px 0 0 18px;padding:0' },
+        el('li', { text: 'In Resolve: File > Import > Timeline…, pick timeline.fcpxml (clips stay where they are on this Mac).' }),
+        el('li', { text: 'You get the same cuts, slow-motion and story markers (HOOK, REVEAL, DESIRE, PROOF, CTA) plus the music.' }),
+        el('li', { text: 'Captions: File > Import > Subtitle, pick the .srt, drag it onto the timeline.' }),
+        el('li', { text: 'Colour, transitions and sound design are yours to finish in Resolve; Flow\'s own versions are in the rendered reel.' })),
+      el('button', { type: 'button', class: 'ghost', style: 'margin-top:8px', on: () => api('/api/reveal', { path: r.timeline_files.fcpxml }) }, 'Show timeline file in Finder')) : null,
     !dry && r.engine_used ? el('div', { class: 'note', text: 'Rendered by: ' + (r.engine_used === 'resolve' ? 'DaVinci Resolve Studio' : 'Free engine (ffmpeg)') + '. Full render log saved with the run.' }) : null,
     r.music ? el('div', { class: 'note', text: 'Music: ' + (r.music.title || r.music.file) + ' · ' + r.music.source + ' (' + r.music.license + ')' }) : null,
     !dry && r.output ? el('div', { class: 'row' },

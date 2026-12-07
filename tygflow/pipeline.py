@@ -11,7 +11,7 @@ import json
 import subprocess
 import time
 
-from . import endcard, extras, plan as plan_mod, postcopy, publish, qc, render, sheets_log, sound
+from . import endcard, extras, plan as plan_mod, postcopy, publish, qc, render, sheets_log, sound, timeline_export
 from .config import RunOptions, load_brand, load_platforms, project_root, validate_run
 from .errors import FlowError, step
 
@@ -52,6 +52,9 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
             if bad:
                 raise FlowError("qc", "; ".join(f"{b['check']}: {b['message']}" for b in bad),
                                 hint="fix these before rendering")
+        with step("timeline_export"):     # for the free DaVinci Resolve: File > Import > Timeline
+            result["timeline_files"] = timeline_export.export(
+                the_plan, Path(the_plan["out_dir"]), music_path=(the_plan.get("music") or {}).get("path"))
         if dry_run:
             status = "dry-run"
         else:

@@ -9,6 +9,10 @@ Render engines:
 - **ffmpeg (default, free).** Fully automatic, no editor app needed.
 - **DaVinci Resolve Studio (optional, `--engine resolve`).** Same plan, but builds an
   editable Resolve timeline you can tweak by hand. Needs the paid Studio version.
+- **Free DaVinci Resolve, by hand.** Every run also writes `<run>.fcpxml` (plus `.edl` and the
+  captions `.srt`) next to the plan. In free Resolve: File > Import > Timeline, pick the `.fcpxml`,
+  and the same cuts, slow motion, story markers and music lane open as an editable timeline.
+  The reel itself is still rendered by the free ffmpeg engine; the render log says so.
 
 Phase 1 (this repo now): core edit, tested on SoleBlessing.
 

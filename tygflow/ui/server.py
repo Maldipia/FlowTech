@@ -340,6 +340,7 @@ def _summarise(res: dict[str, Any]) -> dict[str, Any]:
     out["engine_used"] = res.get("engine_used")
     out["render_log"] = res.get("render_log")
     out["sound"] = res.get("sound")
+    out["timeline_files"] = res.get("timeline_files")
     return out
 
 

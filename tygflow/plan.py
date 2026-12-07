@@ -220,6 +220,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     timeline = [s.to_dict() for s in segments]
     for t in timeline:
         t["story"] = cutlist.story_beat(t["rec_in"] + t["length"] / 2, total)
+    if timeline:
+        timeline[0]["story"] = "hook"     # the opening shot is always the hook, however long it is
     if opts.end_card:
         timeline.append({"clip_id": "endcard", "role": "endcard", "src_in": 0.0, "src_out": end_card_s,
                          "rec_in": round(body_len, 3), "rec_out": round(total, 3), "length": end_card_s})

@@ -1044,3 +1044,37 @@ def test_director_api_endpoint(monkeypatch):
     code, data = server.direct({"brand": "aster", "text": "fast fashion outfit changes with whips"})
     assert code == 200 and data["options"]["transition"] == "whip"
     assert server.direct({"brand": "aster", "text": ""})[0] == 400
+
+
+# ------------------------------------------------------------- phase E: timeline for free Resolve
+
+def test_fcpxml_and_edl_export(quiet_broll, tmp_path):
+    import xml.etree.ElementTree as ET
+    from tygflow import timeline_export as te
+    from tygflow.pipeline import run
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=10,
+                             style="cinematic", music=True, end_card=False)
+    res = run(opts, dry_run=True, log_to_sheet=False)
+    files = res["timeline_files"]
+    root = ET.parse(files["fcpxml"]).getroot()
+    assert root.tag == "fcpxml" and root.get("version") == te.FCPXML_VERSION
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    body = [t for t in plan["timeline"] if t["role"] != "endcard"]
+    spine = root.find(".//spine")
+    clips = spine.findall("asset-clip")
+    assert len(clips) == len(body)
+    assert all(a.find("media-rep").get("src").startswith("file://") for a in root.iter("asset"))
+    assert root.find(".//asset-clip[@lane='-1']") is not None          # music on its own lane
+    assert {m.get("value") for m in root.iter("marker")} >= {"HOOK"}
+    edl = Path(files["edl"]).read_text()
+    assert edl.startswith("TITLE:") and edl.count("FROM CLIP NAME") == len(body)
+
+
+def test_fcpxml_slowmo_timemap():
+    from tygflow import timeline_export as te
+    p = _toy_plan()
+    p["timeline"][1]["speed"] = 0.5
+    p["timeline"][1]["src_out"] = p["timeline"][1]["src_in"] + 1.0
+    x = te.fcpxml(p)
+    assert "<timeMap>" in x and 'value="1s"' in x and 'time="2s"' in x
+    assert "M2" in te.edl(p)
