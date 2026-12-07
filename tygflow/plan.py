@@ -74,6 +74,10 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     if need_words:
         for i, c in enumerate(clips, 1):
             say(f"Transcribing clip {i} of {len(clips)}")
+            if not c.has_audio:      # silent clip: nothing to hear, use it whole as b-roll
+                warnings.append(f"{Path(c.path).name} has no sound: used as b-roll (no speech cuts)")
+                transcripts[c.id] = transcribe.empty()
+                continue
             try:
                 with step("transcribe"):
                     transcripts[c.id] = an.transcribe(Path(c.path), out_dir / "transcripts")
@@ -82,6 +86,14 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                     raise
                 warnings.append(f"no transcript for {c.id} ({exc.message}); hooks use audio energy only")
                 transcripts[c.id] = transcribe.empty()
+            except FlowError as exc:
+                if not transcribe.no_audio_error(exc):
+                    raise
+                # an audio track ffmpeg cannot decode (e.g. iPhone spatial audio): treat as silent
+                c.has_audio = False
+                warnings.append(f"{Path(c.path).name}: its sound could not be read, so it is used as silent b-roll")
+                transcripts[c.id] = transcribe.empty()
+        clip_dicts = [c.to_dict() for c in clips]
     have_words = any(transcribe.words(t) for t in transcripts.values())
     if opts.captions and not have_words:
         warnings.append("captions requested but no words were transcribed — captions skipped")

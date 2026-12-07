@@ -86,6 +86,16 @@ def _whisper(clip_path: Path) -> Transcript:
     return {"language": info.language, "segments": out_segments}
 
 
+NO_AUDIO_SIGNS = ("does not contain any stream", "matches no streams", "Output file is empty",
+                  "Stream map '0:a' matches no streams")
+
+
+def no_audio_error(exc: Exception) -> bool:
+    """True when ffmpeg failed only because the clip has no (readable) audio track."""
+    text = str(getattr(exc, "message", "") or exc)
+    return any(sign in text for sign in NO_AUDIO_SIGNS)
+
+
 def decode_audio(clip_path: Path, rate: int = 16000):
     """Mono float32 waveform at 16 kHz (what Whisper expects), via ffmpeg."""
     import numpy as np  # ships with faster-whisper / ctranslate2

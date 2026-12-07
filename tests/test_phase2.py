@@ -1078,3 +1078,54 @@ def test_fcpxml_slowmo_timemap():
     x = te.fcpxml(p)
     assert "<timeMap>" in x and 'value="1s"' in x and 'time="2s"' in x
     assert "M2" in te.edl(p)
+
+
+# ------------------------------------------------------------- clips with no sound (YANI transcribe failure)
+
+@pytest.fixture
+def mixed_clips(tmp_path):
+    """A clip with no audio track, a clip whose audio ffmpeg 'cannot read', one normal clip and a photo."""
+    d = tmp_path / "mixed"
+    d.mkdir()
+    base = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30:duration=6"]
+    enc = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    subprocess.run(base + enc + ["-an", str(d / "a_silent.mov")], check=True)
+    for name in ("b_spatial.mov", "c_normal.mov"):
+        subprocess.run(base + ["-f", "lavfi", "-i", "anoisesrc=d=6:a=0.01"] + enc + ["-c:a", "aac", "-shortest",
+                       str(d / name)], check=True)
+    (d / "c_normal.transcript.json").write_text('{"language": "tl", "segments": []}')
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1080x1920", "-frames:v", "1",
+                    str(d / "menu_photo.jpg")], check=True)
+    return d
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_silent_and_unreadable_audio_clips_do_not_fail_transcribe(mixed_clips, monkeypatch):
+    from tygflow import transcribe as tr
+    from tygflow.errors import FlowError
+    called = []
+
+    def fake_whisper(path):
+        called.append(Path(path).name)
+        raise FlowError("transcribe", "ffmpeg failed: [out#0/f32le @ 0x1] Output file does not contain any stream "
+                                      "| Error opening output file -.")
+    monkeypatch.setattr(tr, "_whisper", fake_whisper)
+    opts = config.RunOptions(brand="yani", clips_dir=mixed_clips, out_dir=mixed_clips.parent / "runs", length=15,
+                             end_card=False)
+    res = run_live(opts)
+    assert res["status"] == "success", res.get("error")
+    assert called == ["b_spatial.mov"]                      # the clip with no audio track never reaches ffmpeg/Whisper
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    names = {Path(c["path"]).name: c for c in plan["clips"]}
+    assert set(names) == {"a_silent.mov", "b_spatial.mov", "c_normal.mov"}   # the photo is ignored
+    assert names["a_silent.mov"]["has_audio"] is False and names["b_spatial.mov"]["has_audio"] is False
+    warn = " ".join(res.get("warnings", []))
+    assert "a_silent.mov has no sound" in warn and "b_spatial.mov: its sound could not be read" in warn
+    assert Path(res["output"]).exists()
+
+
+def test_other_transcribe_errors_still_fail():
+    from tygflow import transcribe as tr
+    from tygflow.errors import FlowError
+    assert tr.no_audio_error(FlowError("transcribe", "Output file does not contain any stream"))
+    assert not tr.no_audio_error(FlowError("transcribe", "model download failed"))
