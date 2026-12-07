@@ -1,0 +1,9 @@
+# Bundled starter track: an original TYG-owned composition (see scripts/make_music.py).
+# Add your own licensed tracks below it; each needs file, source, license and proof.
+tracks:
+  - file: sb-fresh-drop.m4a
+    title: "Fresh Drop (hype, 100 BPM)"
+    bpm: 100
+    source: "Original composition, synthesised by TYG Flow (scripts/make_music.py)"
+    license: "Owned by TYG Services. No third-party samples or melodies. Free for commercial use on all platforms."
+    proof: "Generated from source in this repo: scripts/make_music.py"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -672,3 +673,28 @@ def test_cinematic_with_music_cuts_on_the_beat(quiet_broll, flow_root, tmp_path)
     on_beat = [s for s in body[:-1] if abs((s["rec_out"] / beat) - round(s["rec_out"] / beat)) < 0.05]
     assert len(on_beat) >= len(body[:-1]) * 0.6          # most cuts land on a beat
     assert p["length"]["target"] == 10 and p["length"]["within_tolerance"]
+
+
+def test_bundled_tracks_are_licensed_and_beat_detectable():
+    from tygflow import config
+    from tygflow.extras import beat_period, licensed_tracks
+    want = {"luntian": 62, "sb": 100, "tgb": 84, "mhc": 96, "yani": 76, "aster": 118}
+    for bid, bpm in want.items():
+        tracks, problems = licensed_tracks(config.load_brand(bid))
+        assert tracks and not problems, (bid, problems)
+        b = beat_period(Path(tracks[0]["path"]))
+        assert b and abs(60 / b - bpm) < 2.5, (bid, b)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+def test_luntian_cinematic_render_with_bundled_track(quiet_broll, tmp_path):
+    from tygflow.pipeline import run
+    opts = config.RunOptions(brand="luntian", clips_dir=quiet_broll, out_dir=tmp_path / "runs", length=10,
+                             style="cinematic", grade="cinematic", letterbox=True, music=True, end_card=False)
+    res = run(opts, dry_run=False, log_to_sheet=False)
+    assert res["status"] == "success", res.get("error")
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    assert plan["music"]["file"] == "luntian-pine-light.m4a"
+    assert abs(plan["music"]["bpm"] - 62) < 2
+    assert abs(res["verify"]["duration"] - 10) <= 1.0
+    shutil.copy(res["output"], ROOT / "runs_demo_luntian.mp4") if os.environ.get("FLOW_KEEP_DEMO") else None
