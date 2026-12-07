@@ -52,7 +52,10 @@ def status() -> dict[str, Any]:
     except ImportError:
         whisper = False
     ff = shutil.which(media.tool("ffmpeg")) is not None
+    from ..env import resolve_paths
+    resolve_installed = Path(resolve_paths()["RESOLVE_SCRIPT_LIB"]).exists()
     return {"engine": "ffmpeg", "ffmpeg": ff, "whisper": whisper, "ready": ff,
+            "resolve_installed": resolve_installed,
             "os": "mac" if platform.system() == "Darwin" else platform.system().lower()}
 
 
@@ -118,7 +121,8 @@ def start_job(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
                 format=str(body.get("format", "9:16")), length=int(body.get("length", 30)),
                 captions=bool(body.get("captions", True)), end_card=bool(body.get("end_card", True)),
                 auto_hook=bool(body.get("auto_hook", True)), cut_silence=bool(body.get("cut_silence", True)),
-                after_render="export", engine="ffmpeg")
+                after_render="export",
+                engine="resolve" if body.get("engine") == "resolve" else "ffmpeg")
         except (KeyError, ValueError, TypeError) as exc:
             return 400, {"error": f"bad options: {exc}"}
         jid = uuid.uuid4().hex[:10]
@@ -139,7 +143,8 @@ def start_job(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
 
 
 def _summarise(res: dict[str, Any]) -> dict[str, Any]:
-    out = {k: res.get(k) for k in ("run_id", "status", "error", "warnings", "hook", "length", "verify", "output")}
+    out = {k: res.get(k) for k in ("run_id", "status", "error", "warnings", "hook", "length", "verify", "output",
+                                   "project")}
     log = res.get("log") or {}
     out["sheet"] = log.get("sheet")
     out["sheet_error"] = log.get("sheet_error")

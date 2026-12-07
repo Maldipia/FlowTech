@@ -73,6 +73,7 @@ def connect():
     resolve = dvr.scriptapp("Resolve")
     if resolve is None:
         raise PrereqError("Resolve did not answer",
-                          hint="open DaVinci Resolve Studio, then Preferences → System → General → "
-                               "External scripting using → Local, and restart Resolve")
+                          hint="open DaVinci Resolve (it must be the paid Studio version; the free one blocks "
+                               "outside scripts), set Preferences → System → General → External scripting "
+                               "using → Local, and restart Resolve")
     return resolve

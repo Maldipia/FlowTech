@@ -160,6 +160,7 @@ td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
     <dt>End card</dt><dd id="cta"></dd>
   </dl>
   <div class="sep" id="ecRow"></div>
+  <div class="sep"><span class="cap">Editor</span><div class="row" id="engines"></div><span class="note" id="engineNote"></span></div>
   <div class="sep">
     <span class="cap" id="stepsCap">What happens</span>
     <ol class="steps" id="steps"></ol>
@@ -176,7 +177,7 @@ td{padding:8px;border-bottom:1px solid #1F2229;vertical-align:top}
 <script>
 const $ = (id) => document.getElementById(id);
 const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', length: 30, captions: true,
-  end_card: true, auto_hook: true, cut_silence: true, clips: '' };
+  end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg' };
 let DATA = null, JOB = null, POLL = null;
 
 function el(tag, attrs, ...kids) {
@@ -256,6 +257,13 @@ function render() {
     el('span', { class: 'top' }, el('span', { class: 'l', text: 'End card' }), el('span', { class: 'm', text: S.end_card ? 'ON' : 'OFF' })),
     el('span', { class: 'd', text: b.cta ? 'Brand colour + CTA for the last 2.5 seconds.' : 'Add end_card.cta in brands/' + b.id + '/brand.yaml to turn this on.' })));
 
+  const ri = DATA.status.resolve_installed;
+  opts('engines', [{ id: 'ffmpeg', label: 'Free engine' },
+    { id: 'resolve', label: 'DaVinci Resolve', off: !ri, why: 'DaVinci Resolve Studio not found on this Mac' }], 'engine');
+  $('engineNote').textContent = S.engine === 'resolve'
+    ? 'Builds an editable timeline in Resolve Studio. Keep Resolve open, with Preferences → System → General → External scripting set to Local.'
+    : 'Fully automatic, no editor app needed.';
+
   if (!JOB) {
     const st = ['Read the clips'];
     if (S.auto_hook || S.captions) st.push('Transcribe on this Mac (free, private)');
@@ -264,7 +272,7 @@ function render() {
     st.push((S.grade === 'leave' ? 'Keep the original colour' : S.grade === 'natural' ? 'Even out colour and exposure' : 'Apply the ' + b.grade + ' look') + ', reframe to ' + S.format);
     if (S.captions) st.push('Burn in captions inside the safe zones');
     if (S.end_card) st.push('Add the end card');
-    st.push('Render, check the file, log the run');
+    st.push(S.engine === 'resolve' ? 'Build the timeline in Resolve and render it, check the file, log the run' : 'Render, check the file, log the run');
     $('stepsCap').textContent = 'What happens';
     $('steps').replaceChildren(...st.map((t) => el('li', { text: t })));
   }
@@ -277,9 +285,10 @@ function render() {
 function chips() {
   const s = DATA.status;
   const chip = (ok, text) => el('span', { class: 'chip' }, el('span', { class: 'dot', style: 'background:' + (ok ? '#4ADE80' : '#FF6B6B') }), text);
-  $('chips').replaceChildren(chip(s.ffmpeg, 'Free engine · ' + (s.ffmpeg ? 'ready' : 'missing ffmpeg')),
+  $('chips').replaceChildren(...[chip(s.ffmpeg, 'Free engine · ' + (s.ffmpeg ? 'ready' : 'missing ffmpeg')),
     chip(s.whisper, 'Transcription · ' + (s.whisper ? 'ready' : 'missing')),
-    el('span', { class: 'chip' }, 'Metricool · Phase 2'));
+    s.resolve_installed ? el('span', { class: 'chip' }, el('span', { class: 'dot', style: 'background:#4ADE80' }), 'DaVinci Resolve · installed') : null,
+    el('span', { class: 'chip' }, 'Metricool · Phase 2')].filter(Boolean));
 }
 
 function history() {
@@ -362,6 +371,7 @@ function showResult(r, dry) {
     el('div', {}, el('span', { class: 'cap', text: 'Opens on' }), el('p', { style: 'margin:6px 0 0;font-size:16px', text: hook })),
     kpis,
     ...(r.warnings || []).map((w) => el('div', { class: 'warn', text: '⚠ ' + w })),
+    !dry && r.project ? el('div', { class: 'note', text: 'Resolve project: ' + r.project + ' (open it in Resolve to tweak the timeline).' }) : null,
     !dry && r.verify ? el('div', { class: 'note', text: 'Checked: ' + r.verify.width + '×' + r.verify.height + ', ' + r.verify.fps + ' fps, ' + r.verify.duration + 's.' }) : null,
     !dry ? el('div', { class: 'note', text: r.sheet ? 'Logged to the brand Sheet.' : 'Logged locally (' + (r.sheet_error || 'no Sheet') + ').' }) : null,
     dry ? el('div', { class: 'note', text: 'Looks right? Click Edit the video to render it.' }) : null,
