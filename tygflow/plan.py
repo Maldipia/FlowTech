@@ -56,7 +56,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     out_dir = runs_root / brand.id / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     warnings: list[str] = []
-    style = rules.styles[opts.style]
+    style = rules.effective_style(opts.style, opts.pacing)
     cut = rules.cut
     width, height = rules.frame(opts.format)
     fps = opts.fps or rules.default_fps
@@ -127,9 +127,10 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     if opts.intro:
         with step("intro"):
             intro_s = an.intro_seconds(brand)
-    if opts.engine == "resolve" and (opts.grade == "cinematic" or style.get("transition") or opts.letterbox):
-        warnings.append("Resolve builds the cuts and the natural grade; the cinematic film look, dissolves "
-                        "and bars are added by the free engine only")
+    if opts.engine == "resolve" and (opts.grade in ("cinematic", "look") or style.get("transition")
+                                     or opts.letterbox or opts.stabilize or style.get("slowmo")):
+        warnings.append("Resolve builds the cuts and the natural grade; brand looks, film look, dissolves, "
+                        "slow motion, stabilising and bars are added by the free engine only")
     if broll_ids:
         warnings.append(f"no speech in {len(broll_ids)} clip(s), kept them whole (no silence cut)")
     # -- fit the length to the footage: never promise more than the clips hold
@@ -161,8 +162,21 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                                          max_segment=max_seg,
                                          min_segment=cut["min_segment"])
         warnings += w
+        if style.get("hold_first") or style.get("hold_last"):
+            segments = cutlist.hold_shots(segments, first=float(style.get("hold_first") or 0),
+                                          last=float(style.get("hold_last") or 0))
         if music_plan.get("beat"):
             segments = cutlist.snap_to_beats(segments, music_plan["beat"], durations)
+        slowmo: list[str] = []
+        if style.get("slowmo") and opts.engine == "ffmpeg":
+            fast = {c.id for c in clips if c.fps >= 50
+                    and not transcribe.words(transcripts.get(c.id) or transcribe.empty())}
+            total_est = sum(x.length for x in segments) + end_card_s + intro_s
+            segments = cutlist.apply_slowmo(segments, fast_clips=fast, total=total_est)
+            slowmo = [x.clip_id for x in segments if x.speed != 1.0]
+            if not fast:
+                warnings.append("no slow motion: none of the no-speech clips were filmed at 50 fps or more "
+                                "(film at 60 fps for smooth slow-mo)")
         problems = cutlist.check(segments, durations)
         if problems:
             raise FlowError("cutlist", "; ".join(problems))
@@ -175,7 +189,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     with step("grade"):
         if opts.grade == "brand":
             grade_plan["lut"] = str(brand.lut_path)
-        elif opts.grade in ("natural", "cinematic"):
+        elif opts.grade in ("natural", "look", "cinematic"):
             grade_plan["cdl"] = {c.id: grade.natural_cdl(grade.sample_rgb(Path(c.path), c.duration, an.rgb))
                                  for c in clips}
 
@@ -202,6 +216,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
 
     # -- record end card slot
     timeline = [s.to_dict() for s in segments]
+    for t in timeline:
+        t["story"] = cutlist.story_beat(t["rec_in"] + t["length"] / 2, total)
     if opts.end_card:
         timeline.append({"clip_id": "endcard", "role": "endcard", "src_in": 0.0, "src_out": end_card_s,
                          "rec_in": round(body_len, 3), "rec_out": round(total, 3), "length": end_card_s})
@@ -221,7 +237,7 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                     "captions": opts.captions, "end_card": opts.end_card, "auto_hook": opts.auto_hook,
                     "cut_silence": opts.cut_silence, "after_render": opts.after_render,
                     "music": opts.music, "intro": opts.intro, "slot": opts.slot,
-                    "letterbox": opts.letterbox},
+                    "letterbox": opts.letterbox, "pacing": opts.pacing, "stabilize": opts.stabilize},
         "frame": {"width": width, "height": height, "fps": fps},
         "out_dir": str(out_dir),
         "clips": clip_dicts,
@@ -230,10 +246,13 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
         "keep_ranges": {k: [list(r) for r in v] for k, v in keeps.items()},
         "timeline": timeline,
         "grade": grade_plan,
-        "style": {"id": opts.style, "transition": style.get("transition") or "cut",
+        "style": {"id": opts.style, "pacing": opts.pacing, "transition": style.get("transition") or "cut",
                   "transition_seconds": float(style.get("transition_seconds") or 0),
-                  "push_in": bool(style.get("push_in"))},
-        "look": {"letterbox": opts.letterbox},
+                  "transition_every": int(style.get("transition_every") or 1),
+                  "push_in": bool(style.get("push_in")), "soft_look": bool(style.get("soft_look")),
+                  "max_segment_seconds": max_seg, "slowmo": slowmo},
+        "look": {"letterbox": opts.letterbox, "name": brand.look if opts.grade in ("look", "cinematic") else None,
+                 "stabilize": opts.stabilize},
         "captions": cap_plan,
         "end_card": {"enabled": opts.end_card, "seconds": end_card_s, "cta": brand.cta,
                      "template": str(brand.end_card_template) if brand.end_card_template

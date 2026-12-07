@@ -8,6 +8,11 @@ what: Fashion
 voice: English/Taglish · Gen Z
 hook: Style + affordability
 default_slot: Fri · Promo
+# Editing identity: Fashion film: editorial cuts, outfit transitions on the beat
+default_style: dynamic
+default_grade: look
+default_pacing: snappy
+look: editorial
 accent: '#C9A0FF'
 grade:
   preset: Soft film

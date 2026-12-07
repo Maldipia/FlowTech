@@ -8,6 +8,11 @@ what: Rice & fresh food wholesale delivery
 voice: Taglish · practical, motherly
 hook: Savings + delivery
 default_slot: Mon · Product
+# Editing identity: Product demo: problem → solution, bright and clear
+default_style: product_showcase
+default_grade: look
+default_pacing: balanced
+look: bright_clean
 accent: '#4ADE80'
 grade:
   preset: Bright & fresh

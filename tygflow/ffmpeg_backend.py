@@ -17,6 +17,7 @@ from typing import Any
 
 from . import media
 from .errors import FlowError
+from .looks import FILM_LOOK, FILM_TEXTURE, look_filter
 
 AUDIO_RATE = 48000
 
@@ -26,60 +27,82 @@ def _gains(cdl: dict[str, str]) -> tuple[float, float, float]:
     return r, g, b
 
 
-FILM_LOOK = ("eq=contrast=1.06:saturation=0.86:gamma=0.98,"
-             "colorbalance=rs=-0.03:bs=0.05:rh=0.05:bh=-0.04,"   # cool shadows, warm highlights
-             "vignette=angle=PI/5,"
-             "noise=alls=4:allf=t+u")                             # fine moving film grain
+
 LETTERBOX = 0.09            # each bar = 9% of the frame height
+PUSH_IN = 0.06              # push-in travel: 6% over the shot, eased in and out
+XFADE = {"crossfade": "fade", "whip": "smoothleft"}
 
 
 def video_chain(idx: int, plan: dict[str, Any], clip_id: str | None, lut_name: str | None,
-                out_label: str | None = None) -> str:
+                out_label: str | None = None, *, frames: int | None = None, speed: float = 1.0) -> str:
     f = plan["frame"]
     w, h, fps = f["width"], f["height"], f["fps"]
     parts = []
     g = plan["grade"]
     style = plan.get("style") or {}
     look = plan.get("look") or {}
+    extra = ""                         # extra graph statements (soft glow needs its own labels)
+    lab = out_label or f"v{idx}"
     if clip_id is not None:            # footage, not the end card
-        if g["mode"] in ("natural", "cinematic"):
+        if look.get("stabilize"):      # steady handheld shake before anything is cropped
+            parts.append("deshake=rx=32:ry=32:edge=mirror")
+        if speed != 1.0:               # real slow motion from high-frame-rate footage
+            parts.append(f"setpts=PTS/{speed}")
+        if g["mode"] in ("natural", "look", "cinematic"):
             r, gg, b = _gains(g["cdl"][clip_id])
             parts.append(f"colorchannelmixer=rr={r}:gg={gg}:bb={b}")
         elif g["mode"] == "brand" and lut_name:
             parts.append(f"lut3d=file={lut_name}")
-    parts += [f"scale={w}:{h}:force_original_aspect_ratio=increase", f"crop={w}:{h}",
-              f"fps={fps}", "setsar=1"]
+    push = clip_id is not None and style.get("push_in")
+    if push:                           # render the move at 2x so the push-in glides (no pixel stepping)
+        parts += [f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase", f"crop={w * 2}:{h * 2}",
+                  f"fps={fps}", "setsar=1"]
+        n = max(int(frames or fps * 3), 2)
+        z = f"1+{PUSH_IN}*(1-cos(PI*min(on/{n - 1},1)))/2"   # ease-in-out, not a linear crawl
+        parts.append(f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={w}x{h}:fps={fps}")
+    else:
+        parts += [f"scale={w}:{h}:force_original_aspect_ratio=increase", f"crop={w}:{h}",
+                  f"fps={fps}", "setsar=1"]
     if clip_id is not None:
-        if style.get("push_in"):       # slow, steady push-in (max 8%)
-            parts.append(f"zoompan=z='min(1+0.0006*on,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-                         f":d=1:s={w}x{h}:fps={fps}")
+        lf = look_filter(look.get("name"))
+        if g["mode"] in ("look", "cinematic") and lf:
+            parts.append(lf)
         if g["mode"] == "cinematic":
-            parts.append(FILM_LOOK)
+            parts.append(FILM_TEXTURE if lf else FILM_LOOK)
         if look.get("letterbox"):
             bar = int(h * LETTERBOX)
             parts.append(f"drawbox=x=0:y=0:w=iw:h={bar}:color=black:t=fill,"
                          f"drawbox=x=0:y=ih-{bar}:w=iw:h={bar}:color=black:t=fill")
+        if style.get("soft_look"):     # aesthetic: lifted blacks + light glow
+            parts.append("eq=contrast=0.93:saturation=0.93:brightness=0.02")
+            parts.append(f"split[{lab}sa][{lab}sb]")
+            extra = (f";[{lab}sb]gblur=sigma=12[{lab}sg];[{lab}sa][{lab}sg]blend=all_mode=screen:all_opacity=0.18,"
+                     f"format=yuv420p,settb=AVTB[{lab}]")
+            return f"[{idx}:v]" + ",".join(parts) + extra
     parts += ["format=yuv420p", "settb=AVTB"]     # same timebase everywhere so dissolves line up
-    return f"[{idx}:v]" + ",".join(parts) + f"[{out_label or f'v{idx}'}]"
+    return f"[{idx}:v]" + ",".join(parts) + f"[{lab}]"
 
 
 def handles(plan: dict[str, Any]) -> list[float]:
-    """Extra source seconds after each shot, used to dissolve into the next one
-    without shortening the timeline. 0 = hard cut (no spare footage)."""
+    """Extra source seconds after each shot (timeline seconds), used to dissolve
+    into the next one without shortening the timeline. 0 = hard cut. Only every
+    Nth cut gets a transition (transition_every), so it never feels busy."""
     style = plan.get("style") or {}
-    d = float(style.get("transition_seconds") or 0) if style.get("transition") == "crossfade" else 0.0
+    d = float(style.get("transition_seconds") or 0) if style.get("transition") in XFADE else 0.0
+    every = max(int(style.get("transition_every") or 1), 1)
     segs = plan["timeline"]
     if d <= 0:
         return [0.0] * len(segs)
     durs = {c["id"]: float(c["duration"]) for c in plan["clips"]}
     out = []
     for i, seg in enumerate(segs):
-        if i == len(segs) - 1 or seg["role"] == "endcard":
+        if i == len(segs) - 1 or seg["role"] == "endcard" or (i + 1) % every:
             out.append(0.0)
             continue
-        spare = durs.get(seg["clip_id"], 0.0) - seg["src_out"]
+        speed = float(seg.get("speed") or 1.0)
+        spare = (durs.get(seg["clip_id"], 0.0) - seg["src_out"]) / speed
         t = round(min(d, spare, seg["length"] / 2, segs[i + 1]["length"] / 2), 3)
-        out.append(t if t >= 0.2 else 0.0)
+        out.append(t if t >= min(0.2, d) - 1e-9 and t > 0.05 else 0.0)
     return out
 
 
@@ -94,18 +117,22 @@ def build_cmd(plan: dict[str, Any], endcard_path: Path | None, out: Path,
             continue
         c = clips[seg["clip_id"]]
         tail = tails[i]
-        length = seg["src_out"] - seg["src_in"] + tail
-        cmd += ["-ss", f"{seg['src_in']:.3f}", "-t", f"{length:.3f}", "-i", c["path"]]
+        speed = float(seg.get("speed") or 1.0)
+        src_len = seg["src_out"] - seg["src_in"] + tail * speed
+        length = src_len / speed                       # timeline seconds incl. the dissolve tail
+        cmd += ["-ss", f"{seg['src_in']:.3f}", "-t", f"{src_len:.3f}", "-i", c["path"]]
         v = n
         n += 1
-        chains.append(video_chain(v, plan, seg["clip_id"], lut_name))
+        chains.append(video_chain(v, plan, seg["clip_id"], lut_name,
+                                  frames=int(round(length * plan["frame"]["fps"])), speed=speed))
         if c.get("has_audio", True):
             a = f"[{v}:a]"
         else:
-            cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", f"anullsrc=r={AUDIO_RATE}:cl=stereo"]
+            cmd += ["-f", "lavfi", "-t", f"{src_len:.3f}", "-i", f"anullsrc=r={AUDIO_RATE}:cl=stereo"]
             a = f"[{n}:a]"
             n += 1
-        chains.append(f"{a}aresample={AUDIO_RATE},aformat=channel_layouts=stereo,"
+        slow = f"atempo={speed}," if speed != 1.0 else ""
+        chains.append(f"{a}aresample={AUDIO_RATE},aformat=channel_layouts=stereo,{slow}"
                       f"atrim=0:{length:.3f},apad=whole_dur={length:.3f}[a{v}]")
         pieces.append((f"v{v}", f"a{v}", length, tail))
     if endcard_path is not None:
@@ -119,12 +146,13 @@ def build_cmd(plan: dict[str, Any], endcard_path: Path | None, out: Path,
         pieces.append((f"v{v}", f"a{v}", secs, 0.0))
     if any(p[3] for p in pieces):
         # dissolve chain: each shot carries `tail` spare seconds that overlap the next shot
+        kind = XFADE.get((plan.get("style") or {}).get("transition"), "fade")
         accv, acca, acc_len, prev_tail = pieces[0][0], pieces[0][1], pieces[0][2], pieces[0][3]
         for k, (vl, al, ln, tl) in enumerate(pieces[1:], 1):
             nv, na = f"xv{k}", f"xa{k}"
             if prev_tail > 0:
                 off = acc_len - prev_tail
-                chains.append(f"[{accv}][{vl}]xfade=transition=fade:duration={prev_tail:.3f}:offset={off:.3f}[{nv}]")
+                chains.append(f"[{accv}][{vl}]xfade=transition={kind}:duration={prev_tail:.3f}:offset={off:.3f}[{nv}]")
                 chains.append(f"[{acca}][{al}]acrossfade=d={prev_tail:.3f}:c1=tri:c2=tri[{na}]")
                 acc_len = off + ln
             else:

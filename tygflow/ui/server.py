@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .. import batch as batch_mod, config, extras, ingest, media, postcopy, publish
+from .. import batch as batch_mod, config, extras, ingest, looks, media, postcopy, publish
 from ..errors import FlowError
 
 HERE = Path(__file__).resolve().parent
@@ -77,7 +77,11 @@ def brands() -> list[dict[str, Any]]:
             "has_lut": bool(b.lut_path and b.lut_path.exists()), "has_sheet": bool(b.sheet_id),
             "slot_id": postcopy.slot_from_label(b["default_slot"]),
             "default_style": b.raw.get("default_style", "hook_first"),
-            "default_grade": b.raw.get("default_grade", "natural"),
+            "default_grade": config.brand_defaults(b)["grade"],
+            "default_pacing": b.raw.get("default_pacing", "style"),
+            "look": b.look, "look_label": looks.label(b.look),
+            "identity": next((ln[len("# Editing identity: "):] for ln in (b.dir / "brand.yaml").read_text(
+                encoding="utf-8").splitlines() if ln.startswith("# Editing identity: ")), ""),
             "music": len(tracks), "music_problems": problems,
             "has_intro": bool(extras.intro_path(b) and extras.intro_path(b).exists()),
             "has_n8n": all(publish.endpoint(bid)),
@@ -138,6 +142,8 @@ def base_options(body: dict[str, Any]) -> dict[str, Any]:
         "auto_hook": bool(body.get("auto_hook", True)), "cut_silence": bool(body.get("cut_silence", True)),
         "music": bool(body.get("music", False)), "intro": bool(body.get("intro", False)),
         "letterbox": bool(body.get("letterbox", False)),
+        "pacing": str(body.get("pacing", "style")), "stabilize": bool(body.get("stabilize", False)),
+        "brand_defaults": bool(body.get("brand_defaults", False)),
         "queue_post": bool(body.get("queue_post", False)),
         "engine": "resolve" if body.get("engine") == "resolve" else "ffmpeg"}
     if body.get("slot"):
@@ -162,7 +168,8 @@ def start_job(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             return 409, {"error": "An edit is already running. Wait for it to finish."}
         try:
             opts = config.RunOptions(brand=str(body["brand"]), clips_dir=Path(str(body["clips"])).expanduser(),
-                                     after_render="export", **base_options(body))
+                                     after_render="export",
+                                     **{k: v for k, v in base_options(body).items() if k != "brand_defaults"})
         except (KeyError, ValueError, TypeError) as exc:
             return 400, {"error": f"bad options: {exc}"}
         job = _new_job("run", bool(body.get("dry_run")))

@@ -24,10 +24,11 @@ class Segment:
     src_out: float
     rec_in: float = 0.0
     role: str = "body"          # hook | body | endcard
+    speed: float = 1.0          # 0.5 = half-speed slow motion (timeline length = source / speed)
 
     @property
     def length(self) -> float:
-        return self.src_out - self.src_in
+        return (self.src_out - self.src_in) / self.speed
 
     @property
     def rec_out(self) -> float:
@@ -212,13 +213,71 @@ def snap_to_beats(segments: list[Segment], beat: float, durations: dict[str, flo
             n -= 1
         if n == 0:
             continue
-        out.append(Segment(s.clip_id, s.src_in, round(s.src_in + n * beat, 3), role=s.role))
+        out.append(Segment(s.clip_id, s.src_in, min(round(s.src_in + n * beat, 3), limits[i]), role=s.role))
         done += n * beat
     rec = 0.0
     for s in out:
         s.rec_in = round(rec, 3)
         rec += s.length
     return out
+
+
+def _repack(segments: list[Segment]) -> list[Segment]:
+    rec = 0.0
+    for s in segments:
+        s.rec_in = round(rec, 3)
+        rec += s.length
+    return segments
+
+
+def hold_shots(segments: list[Segment], *, first: float = 0.0, last: float = 0.0,
+               cap: float = 1.6) -> list[Segment]:
+    """Let the opening shot breathe and the closing hero shot stay on screen:
+    merge back-to-back shots cut from one continuous stretch of the same clip
+    until the shot lasts `first` / `last` seconds (never longer than cap x).
+    Only joins footage that was already in the edit, so the length is unchanged."""
+    segs = [Segment(s.clip_id, s.src_in, s.src_out, role=s.role, speed=s.speed) for s in segments]
+
+    def joinable(a: Segment, b: Segment, limit: float) -> bool:
+        return (a.clip_id == b.clip_id and abs(a.src_out - b.src_in) < 1e-3 and a.speed == b.speed == 1.0
+                and a.length + b.length <= limit + EPS)
+
+    if first > 0 and segs and segs[0].role != "hook":
+        while len(segs) > 1 and segs[0].length < first - EPS and joinable(segs[0], segs[1], first * cap):
+            segs[0].src_out = segs.pop(1).src_out
+    if last > 0 and len(segs) > 1:
+        while len(segs) > 2 and segs[-1].length < last - EPS and joinable(segs[-2], segs[-1], last * cap):
+            prev = segs.pop(-2)
+            segs[-1].src_in = prev.src_in
+    return _repack(segs)
+
+
+STORY = (("hook", 0.15), ("reveal", 0.35), ("desire", 0.70), ("proof", 0.90), ("cta", 1.01))
+
+
+def story_beat(t: float, total: float) -> str:
+    """Hook 0-15% / Reveal 15-35% / Desire 35-70% / Proof 70-90% / CTA 90-100%
+    (the 20 s template: 0-3 / 3-7 / 7-14 / 14-18 / 18-20)."""
+    f = t / total if total else 0.0
+    return next(name for name, edge in STORY if f < edge)
+
+
+def apply_slowmo(segments: list[Segment], *, fast_clips: set[str], total: float,
+                 speed: float = 0.5, max_shots: int = 1) -> list[Segment]:
+    """Turn the best 'desire' shot into real slow motion. Only clips filmed at
+    50 fps+ and without speech qualify: slowing 30 fps footage looks choppy."""
+    segs = [Segment(s.clip_id, s.src_in, s.src_out, s.rec_in, s.role, s.speed) for s in segments]
+    def beat_of(s: Segment) -> str:
+        return story_beat(s.rec_in + s.length / 2, total)
+    # the 'desire' part of the story first; else any middle shot (never the hook or the closing shot)
+    pool = [s for i, s in enumerate(segs) if s.clip_id in fast_clips and s.role != "hook"
+            and 0 < i < len(segs) - 1 and s.length >= 0.9]
+    picks = sorted(pool, key=lambda s: (beat_of(s) != "desire", -s.length))[:max_shots]
+    for s in picks:
+        keep = s.length
+        s.speed = speed
+        s.src_out = round(s.src_in + keep * speed, 3)
+    return _repack(segs)
 
 
 def check(segments: list[Segment], durations: dict[str, float]) -> list[str]:

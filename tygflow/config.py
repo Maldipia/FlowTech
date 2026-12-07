@@ -17,7 +17,8 @@ import yaml
 from .errors import ConfigError
 
 BRAND_IDS = ("mhc", "tgb", "sb", "yani", "luntian", "aster")
-GRADE_MODES = ("leave", "natural", "cinematic", "brand")
+GRADE_MODES = ("leave", "natural", "look", "cinematic", "brand")
+PACING = ("style", "smooth", "balanced", "snappy")
 CAPTION_POSITIONS = ("lower_third", "center", "upper_third")
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -44,6 +45,22 @@ class PlatformRules:
     @property
     def styles(self) -> dict[str, dict[str, Any]]:
         return self.raw["edit_styles"]
+
+    @property
+    def pacing(self) -> dict[str, dict[str, Any]]:
+        return self.raw.get("pacing") or {}
+
+    def effective_style(self, style: str, pacing: str = "style") -> dict[str, Any]:
+        """The style's settings with the pacing control applied on top."""
+        st = dict(self.styles[style])
+        over = dict(self.pacing.get(pacing) or {}) if pacing not in (None, "style") else {}
+        lo = over.pop("min_segment_seconds", None)
+        st.update(over)
+        if lo is not None:
+            st["max_segment_seconds"] = max(float(st.get("max_segment_seconds") or lo), float(lo))
+        if st.get("transition") in (None, "cut"):
+            st["transition_seconds"] = 0
+        return st
 
     @property
     def cut(self) -> dict[str, Any]:
@@ -118,6 +135,11 @@ class Brand:
 
     def asset(self, rel: str | None) -> Path | None:
         return (self.dir / rel) if rel else None
+
+    @property
+    def look(self) -> str | None:
+        """Name of the brand's colour look (tygflow.looks.LOOKS)."""
+        return self.raw.get("look")
 
     @property
     def lut_path(self) -> Path | None:
@@ -209,6 +231,25 @@ class RunOptions:
     slot: str | None = None         # product | lifestyle | promo | community (default: brand's)
     write_post: bool = True         # write post.json/post.txt captions + hashtags
     queue_post: bool = False        # hand the reel to the brand's n8n flow after render
+    pacing: str = "style"           # style (as designed) | smooth | balanced | snappy
+    stabilize: bool = False         # steady shaky handheld clips (ffmpeg deshake)
+
+
+def brand_defaults(brand: Brand) -> dict[str, Any]:
+    """The brand's own editing identity: style, grade, pacing, bars and music."""
+    style = brand.raw.get("default_style", "hook_first")
+    grade = brand.raw.get("default_grade", "natural")
+    if grade == "look" and not brand.look:
+        grade = "natural"
+    has_music = False
+    try:
+        from .extras import licensed_tracks
+        has_music = bool(licensed_tracks(brand)[0])
+    except Exception:  # noqa: BLE001 - music is optional
+        pass
+    return {"style": style, "grade": grade, "pacing": brand.raw.get("default_pacing", "style"),
+            "letterbox": style == "cinematic",
+            "music": has_music and style in ("cinematic", "dynamic", "aesthetic")}
 
 
 def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
@@ -216,6 +257,10 @@ def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
         raise ConfigError(f"unknown edit style {opts.style!r}", hint=f"use one of {list(rules.styles)}")
     if opts.grade not in GRADE_MODES:
         raise ConfigError(f"unknown grade {opts.grade!r}", hint=f"use one of {GRADE_MODES}")
+    if opts.pacing not in PACING:
+        raise ConfigError(f"unknown pacing {opts.pacing!r}", hint=f"use one of {PACING}")
+    if opts.grade == "look" and not brand.look:
+        raise ConfigError(f"{brand.name} has no brand look set", hint="set look: in brand.yaml, or use --grade natural")
     rules.frame(opts.format)
     if opts.length not in rules.allowed_lengths:
         raise ConfigError(f"length {opts.length}s not allowed", hint=f"use one of {rules.allowed_lengths}")

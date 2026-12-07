@@ -7,6 +7,11 @@ what: Sneaker e-commerce
 voice: English/Taglish · hype
 hook: Drop + COD
 default_slot: Mon · Product
+# Editing identity: Cinematic product commercial: macro details, on-foot, bold
+default_style: cinematic
+default_grade: look
+default_pacing: balanced
+look: bold_street
 accent: '#FF8A3D'
 grade:
   preset: Street contrast

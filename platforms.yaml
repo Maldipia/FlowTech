@@ -82,7 +82,41 @@ edit_styles:
     beat_sync: true            # with licensed music: shot lengths snap to the track's beat
     transition: crossfade      # soft dissolves between shots (free engine)
     transition_seconds: 0.35
-    push_in: true              # slow camera push-in on every shot
+    transition_every: 2        # not on every cut: a clean cut between good shots looks more expensive
+    push_in: true              # slow, eased camera push-in on every shot
+    hold_first: 2.0            # let the opening shot breathe
+    hold_last: 2.5             # let the hero shot stay on screen
+    slowmo: true               # half-speed hero shot, only from 50fps+ clips without speech
+  dynamic:
+    label: Dynamic
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 1.2   # fast, energetic
+    beat_sync: true
+    transition: whip           # quick directional smear between some shots
+    transition_seconds: 0.18
+    transition_every: 3
+    push_in: false
+    hold_last: 1.5
+    slowmo: true               # speed-ramp feel: one slowed hero beat (50fps+ clips only)
+  aesthetic:
+    label: Aesthetic
+    hook_first: true
+    cut_silence: true
+    cut_retakes: true
+    cut_fillers: true
+    max_segment_seconds: 3.0   # soft, atmospheric, long shots
+    beat_sync: true
+    transition: crossfade
+    transition_seconds: 0.6
+    transition_every: 1
+    push_in: true
+    hold_first: 2.5
+    hold_last: 3.0
+    slowmo: true
+    soft_look: true            # lifted blacks, gentle contrast, light glow
   talking_head:
     label: Talking-head clean-up
     hook_first: false
@@ -90,6 +124,27 @@ edit_styles:
     cut_retakes: true
     cut_fillers: true
     max_segment_seconds: null
+
+# Pacing: plain-word control over how calm or fast the edit feels.
+# Applied on top of the chosen style ("style" = keep the style's own pacing).
+pacing:
+  smooth:                      # "too jumpy" fix: longer shots, soft dissolves on every cut, held open/close
+    min_segment_seconds: 3.0
+    transition: crossfade
+    transition_seconds: 0.5
+    transition_every: 1
+    hold_first: 2.0
+    hold_last: 2.5
+    push_in: true
+  balanced: {}                 # the style as designed
+  snappy:                      # quick cuts, hard cuts with an occasional whip
+    max_segment_seconds: 1.5
+    transition: whip
+    transition_seconds: 0.15
+    transition_every: 3
+    hold_first: 0
+    hold_last: 1.5
+    push_in: false
 
 cut:
   silence_db: -35          # silencedetect noise floor

@@ -34,7 +34,8 @@ from .config import BRAND_IDS, RunOptions
 from .ingest import VIDEO_EXTS as VIDEO_EXT
 
 JOB_KEYS = {"style", "grade", "format", "length", "captions", "end_card", "auto_hook", "cut_silence",
-            "engine", "music", "music_track", "intro", "letterbox", "slot", "write_post", "queue_post"}
+            "engine", "music", "music_track", "intro", "letterbox", "slot", "write_post", "queue_post",
+            "pacing", "stabilize"}
 
 
 def has_clips(folder: Path) -> bool:
@@ -45,6 +46,9 @@ def has_clips(folder: Path) -> bool:
 def make_opts(brand: str, clips: Path, base: dict[str, Any] | None = None,
               overrides: dict[str, Any] | None = None) -> RunOptions:
     kw = {k: v for k, v in (base or {}).items() if k in JOB_KEYS}
+    if (base or {}).get("brand_defaults"):      # each brand keeps its own editing identity
+        from .config import brand_defaults, load_brand
+        kw.update(brand_defaults(load_brand(brand)))
     bad = set(overrides or {}) - JOB_KEYS
     if bad:
         raise ValueError(f"unknown option(s) in flow.yaml: {sorted(bad)}")

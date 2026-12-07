@@ -8,6 +8,11 @@ what: Café, Amadeo
 voice: Tagalog-forward · cozy
 hook: Food + ambiance
 default_slot: Wed · Lifestyle
+# Editing identity: Sensory café: warm, natural, ASMR + POV
+default_style: aesthetic
+default_grade: look
+default_pacing: smooth
+look: garden_warm
 accent: '#E0A96D'
 grade:
   preset: Cozy warm

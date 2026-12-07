@@ -7,6 +7,11 @@ what: Gold jewelry since 2016, layaway
 voice: Taglish · aspirational
 hook: Dream piece + layaway
 default_slot: Fri · Promo
+# Editing identity: Luxury editorial: slow, elegant, macro gold
+default_style: cinematic
+default_grade: look
+default_pacing: smooth
+look: champagne
 accent: '#E8B931'
 grade:
   preset: Warm gold

@@ -626,8 +626,12 @@ def test_luntian_defaults_to_cinematic_in_dashboard():
     from tygflow.ui import server
     lun = next(b for b in server.brands() if b["id"] == "luntian")
     assert lun["default_style"] == "cinematic" and lun["default_grade"] == "cinematic"
-    sb = next(b for b in server.brands() if b["id"] == "sb")
-    assert sb["default_style"] == "hook_first"
+    by = {b["id"]: b for b in server.brands()}
+    assert (by["sb"]["default_style"], by["sb"]["look"]) == ("cinematic", "bold_street")
+    assert (by["tgb"]["default_pacing"], by["tgb"]["look"]) == ("smooth", "champagne")
+    assert (by["yani"]["default_style"], by["yani"]["default_pacing"]) == ("aesthetic", "smooth")
+    assert (by["aster"]["default_style"], by["aster"]["default_pacing"]) == ("dynamic", "snappy")
+    assert by["mhc"]["look"] == "bright_clean" and by["luntian"]["look"] == "earthy"
 
 
 # ------------------------------------------------------------- beat sync
@@ -698,3 +702,111 @@ def test_luntian_cinematic_render_with_bundled_track(quiet_broll, tmp_path):
     assert abs(plan["music"]["bpm"] - 62) < 2
     assert abs(res["verify"]["duration"] - 10) <= 1.0
     shutil.copy(res["output"], ROOT / "runs_demo_luntian.mp4") if os.environ.get("FLOW_KEEP_DEMO") else None
+
+
+# ------------------------------------------------------------- phase A: looks, pacing, styles
+
+from tygflow import cutlist as _cl  # noqa: E402
+from tygflow import ffmpeg_backend as _fb  # noqa: E402
+
+
+def test_pacing_changes_the_style():
+    rules = config.load_platforms()
+    smooth = rules.effective_style("cinematic", "smooth")
+    snappy = rules.effective_style("cinematic", "snappy")
+    assert smooth["max_segment_seconds"] >= 3.0 and smooth["transition"] == "crossfade"
+    assert smooth["transition_every"] == 1 and smooth["hold_first"] == 2.0
+    assert snappy["max_segment_seconds"] <= 1.5 and snappy["transition"] == "whip" and not snappy["push_in"]
+    assert rules.effective_style("cinematic", "style") == rules.effective_style("cinematic", "balanced")
+
+
+def test_hold_shots_keeps_length_and_holds_first_and_last():
+    segs = [_cl.Segment("c00", i * 1.0, i * 1.0 + 1.0) for i in range(6)]
+    out = _cl.hold_shots(segs, first=2.0, last=2.5)
+    assert out[0].length >= 2.0 and out[-1].length >= 2.0
+    assert abs(sum(s.length for s in out) - 6.0) < 1e-6
+    assert not _cl.check(out, {"c00": 10.0})
+
+
+def test_story_beats_follow_the_20s_template():
+    assert [_cl.story_beat(t, 20) for t in (1, 5, 10, 16, 19)] == ["hook", "reveal", "desire", "proof", "cta"]
+
+
+def test_slowmo_only_from_fast_clips():
+    segs = _cl._repack([_cl.Segment("c00", 0, 3), _cl.Segment("c01", 0, 4), _cl.Segment("c00", 3, 6)])
+    none = _cl.apply_slowmo(segs, fast_clips=set(), total=10)
+    assert all(s.speed == 1.0 for s in none)
+    slow = _cl.apply_slowmo(segs, fast_clips={"c01"}, total=10)
+    s = next(x for x in slow if x.clip_id == "c01")
+    assert s.speed == 0.5 and s.src_out == 2.0 and abs(s.length - 4.0) < 1e-6
+    assert abs(sum(x.length for x in slow) - 10.0) < 1e-6
+
+
+def _graph(plan):
+    cmd = _fb.build_cmd(plan, None, Path("o.mp4"))
+    return cmd[cmd.index("-filter_complex") + 1]
+
+
+def _toy_plan(**style):
+    clips = [{"id": f"c0{i}", "path": f"/x{i}.mov", "duration": 20.0, "has_audio": True} for i in range(3)]
+    tl = []
+    for i in range(6):
+        tl.append({"clip_id": f"c0{i % 3}", "role": "body", "src_in": float(i), "src_out": float(i) + 2,
+                   "rec_in": 2.0 * i, "rec_out": 2.0 * i + 2, "length": 2.0, "speed": 1.0})
+    return {"frame": {"width": 1080, "height": 1920, "fps": 30}, "clips": clips, "timeline": tl,
+            "grade": {"mode": "look", "cdl": {c["id"]: {"Slope": "1 1 1"} for c in clips}},
+            "style": {"transition": "crossfade", "transition_seconds": 0.4, "transition_every": 2, **style},
+            "look": {"name": "champagne", "letterbox": False}, "end_card": {"seconds": 0}}
+
+
+def test_transition_only_every_other_cut_and_brand_look():
+    g = _graph(_toy_plan())
+    assert g.count("xfade") == 2 and g.count("concat=n=2") == 3
+    assert "colorbalance=rm=0.03" in g          # champagne look applied
+
+
+def test_whip_eased_push_soft_look_stabilize_and_slowmo_graph():
+    p = _toy_plan(transition="whip", transition_seconds=0.18, transition_every=1, push_in=True, soft_look=True)
+    p["look"]["stabilize"] = True
+    p["timeline"][2]["speed"] = 0.5
+    p["timeline"][2]["src_out"] = p["timeline"][2]["src_in"] + 1.0
+    g = _graph(p)
+    assert "transition=smoothleft" in g and "cos(PI*" in g and "gblur" in g and "deshake" in g
+    assert "setpts=PTS/0.5" in g and "atempo=0.5" in g
+
+
+@pytest.fixture
+def fast_broll(tmp_path):
+    """2 x 6 s scenery clips filmed at 60 fps, no speech."""
+    d = tmp_path / "fast"
+    d.mkdir()
+    for i in range(2):
+        f = d / f"pour_{i}.mov"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                        "testsrc2=size=1280x720:rate=60:duration=6", "-f", "lavfi", "-i", "anoisesrc=d=6:a=0.002",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                        str(f)], check=True)
+        (d / f"pour_{i}.transcript.json").write_text('{"language": "en", "segments": []}')
+    return d
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg needed")
+@pytest.mark.parametrize("brand", ["yani", "aster", "tgb", "sb", "mhc"])
+def test_every_brand_identity_renders(brand, fast_broll, quiet_broll, tmp_path):
+    from tygflow.batch import make_opts
+    for f in quiet_broll.glob("*"):
+        shutil.copy(f, fast_broll / f.name)
+    opts = make_opts(brand, fast_broll, {"brand_defaults": True, "length": 15, "end_card": False})
+    res = run_live(opts)
+    assert res["status"] == "success", res.get("error")
+    plan = json.loads(Path(res["plan_path"]).read_text())
+    assert plan["look"]["name"] == config.load_brand(brand).look
+    assert abs(res["verify"]["duration"] - plan["length"]["target"]) <= 1.5
+    if plan["options"]["style"] in ("cinematic", "dynamic", "aesthetic"):
+        assert plan["music"]["file"] and plan["style"]["slowmo"]       # 60 fps clips → one slow-mo shot
+        assert all(t.get("story") for t in plan["timeline"])
+
+
+def run_live(opts):
+    from tygflow.pipeline import run
+    return run(opts, dry_run=False, log_to_sheet=False)
