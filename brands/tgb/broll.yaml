@@ -1,0 +1,14 @@
+# The Gold Blessing AI B-roll (Wan 2.2). Luxury mood only: AI never invents the piece you sell.
+# For the real piece, use "From my photo" (image-to-video) with your own jewelry photo.
+mood: luxury editorial, champagne gold tones, soft glow, elegant and calm
+camera: slow macro glides, gentle push-ins, soft bokeh, steady
+avoid: brand logos, readable text, price tags, faces in close-up, fake gemstones
+shots:
+  - title: Champagne light
+    prompt: Slow macro glide across soft champagne silk fabric with warm golden light rippling over it, floating dust particles, dreamy bokeh, luxury editorial, vertical
+  - title: Velvet tray
+    prompt: Slow push-in on an empty black velvet jewelry tray on a marble counter, warm golden spotlight, soft glints and sparkles in the background bokeh, elegant, cinematic
+  - title: Golden hour hand
+    prompt: A woman's hand gently turning at a window during golden hour, warm sunlight and soft shadows on the skin, sheer curtain moving, elegant slow motion, shallow depth of field
+  - title: Gift box ribbon
+    prompt: Close-up of hands slowly untying a satin champagne ribbon on a small cream gift box, soft warm light, shallow depth of field, slow motion, luxury

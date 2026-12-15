@@ -116,6 +116,33 @@ Every run also appends to `runs/flow_log.csv`; live runs append to the brand She
 - **Quality checks** run before every render (a fail stops it) and every run writes `render_log.json`
   with the engine that really rendered, all settings, timings, output and errors.
 
+## AI B-roll (Wan 2.2)
+
+Flow can make 1-4 extra **5-8 s vertical mood shots** per reel with Wan 2.2 and cut them between your clips
+(real footage always opens the reel). Claude writes the shot prompts from the brand's own
+`brands/<id>/broll.yaml` (mood, camera, what to avoid); offline it uses that library directly.
+
+- **AI never shows the product you sell.** Prompts are cleaned of logos and brand names. For the real pair,
+  piece or dish, add your own **product photo**: it is animated (image-to-video), not invented.
+- Runs on a hosted API (no NVIDIA GPU needed). One-time key setup on the Mac:
+  `security add-generic-password -s tygflow -a FAL_KEY -w 'your-fal-key'` (get it at fal.ai → API keys).
+  Optional Replicate: account `REPLICATE_API_TOKEN`.
+- Prices (checked 2026-12-15, billed in USD, ₱ at 58/USD):
+
+  | Quality | Model | 5 s shot | 8 s shot |
+  |---|---|---|---|
+  | Best quality (default) | fal `wan/v2.2-a14b`, 720p | $0.41 ≈ ₱24 | $0.65 ≈ ₱37 |
+  | Cheap draft | fal `wan/v2.2-5b/fast-wan`, 720p | $0.025 ≈ ₱1.5 | same (max ~6.7 s) |
+  | Replicate | `wan-video/wan-2.2-t2v-fast`, 720p | $0.10 ≈ ₱6 | same |
+
+- **Preview is free**: the dashboard's *Preview the shots* (or `tygflow broll --brand yani --count 2`) shows the
+  prompts and the price. Those exact shots are made when you click Edit (or add `--go`).
+- Budget guard: ₱150 per reel by default (`--ai-broll-budget`). Every clip is kept in `runs/ai_broll/<brand>/`
+  with a `.json` note (prompt, model, seed, cost) and reused for free when the same shot comes back.
+- If the API is down or there is no key, the edit still runs with your own clips and says why.
+- CLI: `tygflow run --brand yani --clips … --ai-broll 2 --ai-broll-idea "rainy afternoon coffee"`.
+  `tygflow doctor` shows whether the keys are found.
+
 ## Tests
 
 ```

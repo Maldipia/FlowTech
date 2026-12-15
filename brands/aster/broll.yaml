@@ -1,0 +1,14 @@
+# AST3R AI B-roll (Wan 2.2). Gen Z fashion-film mood.
+# For the real outfit, use "From my photo" (image-to-video) with your own photo.
+mood: Gen Z fashion film, clean editorial, bold colour pops, playful energy
+camera: quick but smooth moves, whip-like pans, low angles, editorial framing
+avoid: brand logos, readable text, price tags, faces in close-up
+shots:
+  - title: Fabric swirl
+    prompt: Slow-motion close-up of flowing bright fabric swirling against a clean pastel studio background, soft editorial light, playful, vertical
+  - title: Rooftop walk
+    prompt: Low-angle tracking shot of feet in chunky sneakers walking across a sunny city rooftop, bold blue sky, editorial fashion film look, smooth motion
+  - title: Clothes rack
+    prompt: Smooth sideways glide along a colourful clothing rack in a bright minimal studio, hangers swaying slightly, clean editorial lighting, vertical
+  - title: Mirror light
+    prompt: Close-up of light flares and reflections in a round mirror in a stylish bedroom, warm pink and orange tones, dreamy, slow push-in

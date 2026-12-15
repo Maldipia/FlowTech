@@ -1,0 +1,14 @@
+# Luntian Log Cabin AI B-roll (Wan 2.2). Nature escape mood around Tagaytay.
+# For the real cabin, use "From my photo" (image-to-video) with your own photo.
+mood: nature escape, misty highland pine forest, earthy greens, slow and peaceful
+camera: slow drone-like glides, gentle reveals, soft morning mist, cinematic travel film
+avoid: logos, readable text, signage, faces in close-up
+shots:
+  - title: Misty pines
+    prompt: Slow aerial glide over a misty highland pine forest at sunrise, soft fog rolling between the trees, golden light breaking through, peaceful, cinematic, vertical
+  - title: Morning coffee view
+    prompt: Close-up of a steaming enamel mug on a wooden cabin porch railing, misty green hills in the soft-focus background, cool morning light, calm, slow push-in
+  - title: Fire crackle
+    prompt: Close-up of a small campfire crackling at dusk, sparks floating up, warm orange glow against blue evening light, pine trees in the background, slow motion
+  - title: Rain on the roof
+    prompt: Slow shot of rain dripping from the edge of a wooden cabin roof, lush green ferns below, soft grey light, cozy and peaceful, shallow depth of field

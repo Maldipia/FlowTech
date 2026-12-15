@@ -19,7 +19,8 @@ from .errors import FlowError, step
 def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None = None,
         bridge_factory: Callable[[], Any] | None = None, sheet_appender=None,
         log_to_sheet: bool | None = None, progress: Callable[[str], None] | None = None,
-        n8n_client_factory=None) -> dict[str, Any]:
+        n8n_client_factory=None, broll_provider=None, broll_client=None,
+        broll_use_claude: bool | None = None) -> dict[str, Any]:
     say = progress or (lambda msg: None)
     runs_root = opts.out_dir or (project_root() / "runs")
     run_id = plan_mod.new_run_id(opts.brand, runs_root)
@@ -39,8 +40,31 @@ def run(opts: RunOptions, *, dry_run: bool, analyzers: plan_mod.Analyzers | None
             brand = load_brand(opts.brand)
             validate_run(opts, brand, rules)
         say("Checking settings")
+        ai_note = None
+        if opts.ai_broll:
+            from . import broll, ingest
+            try:
+                with step("ai_broll"):
+                    result["ai_broll"] = broll.run_step(
+                        brand, count=opts.ai_broll, tier=opts.ai_broll_tier, seconds=opts.ai_broll_seconds,
+                        idea=opts.ai_broll_idea, image_path=opts.ai_broll_image, budget_php=opts.ai_broll_budget,
+                        dry_run=dry_run, shots=opts.ai_broll_shots, provider=broll_provider, client=broll_client,
+                        use_claude=broll_use_claude, progress=say, probe=lambda p: ingest.probe(p, 1))
+                ab = result["ai_broll"]
+                opts = dataclasses.replace(opts, extra_clips=[Path(c["path"]) for c in ab["clips"]])
+                if dry_run:
+                    ai_note = (f"AI b-roll preview: {len(ab['shots'])} Wan 2.2 shot(s) would cost about "
+                               f"₱{ab['estimate']['php_total']:.0f} (nothing spent on a dry run)")
+                else:
+                    ai_note = (f"AI b-roll: {len(ab['clips'])} Wan 2.2 clip(s) cut in, ₱{ab['spent_php']:.0f} spent"
+                               + (f", {ab.get('reused')} reused" if ab.get("reused") else ""))
+            except FlowError as exc:      # the edit still runs with her real footage
+                result["ai_broll"] = {"error": {"message": exc.message, "hint": exc.hint}}
+                ai_note = f"AI b-roll skipped: {exc.message}" + (f" ({exc.hint})" if exc.hint else "")
         the_plan = plan_mod.build(opts, brand, rules, analyzers=analyzers, dry_run=dry_run, run_id=run_id,
                                   progress=say)
+        if ai_note:
+            the_plan.setdefault("warnings", []).append(ai_note)
         problems = plan_mod.validate_plan(the_plan)
         if problems:
             raise FlowError("plan", "; ".join(problems))
@@ -175,6 +199,7 @@ def _write_render_log(out_dir: Path, *, opts: RunOptions, run_id: str, status: s
            "ffmpeg": _ffmpeg_version(), "timings_s": timings, "settings": settings,
            "qc": result.get("qc"), "output": result.get("output") or None, "verify": result.get("verify"),
            "sound": result.get("sound"), "music": result.get("music"), "error": result.get("error"),
+           "ai_broll": result.get("ai_broll"),
            "warnings": plan.get("warnings", [])}
     try:
         (out_dir / "render_log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False, default=str),
