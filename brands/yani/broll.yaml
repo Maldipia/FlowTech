@@ -1,0 +1,14 @@
+# YANI Garden Café AI B-roll (Wan 2.2). Cozy ambiance and food mood.
+# For a real menu item, use "From my photo" (image-to-video) with your own food photo.
+mood: cozy garden café, warm morning light, plants and wood, calm and inviting
+camera: slow gentle pans, soft push-ins, natural handheld feel, warm tones
+avoid: logos, readable text, menus with words, faces in close-up
+shots:
+  - title: Coffee pour
+    prompt: Close-up of hot coffee being poured into a ceramic cup on a wooden table in a garden café, steam rising in warm morning sunlight, green leaves softly blurred behind, slow motion, cozy
+  - title: Garden morning
+    prompt: Slow pan across a lush tropical garden café terrace in the morning, sunlight filtering through leaves, wooden chairs and hanging plants, gentle breeze, warm and calm, vertical
+  - title: Rain on leaves
+    prompt: Close-up of light rain falling on big green leaves outside a café window, warm lamp light inside softly blurred, cozy, slow motion, shallow depth of field
+  - title: Steam and bread
+    prompt: Slow push-in on a plate of warm toasted bread with melting butter on a rustic wooden table, steam rising, warm golden light, garden plants in the background

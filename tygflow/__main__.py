@@ -1,4 +1,4 @@
-"""CLI: python -m tygflow {run,batch,watch,post,sheets-setup,doctor,check-post,brands,ui}"""
+"""CLI: python -m tygflow {run,batch,watch,post,sheets-setup,doctor,check-post,brands,broll,ui}"""
 
 from __future__ import annotations
 
@@ -36,7 +36,10 @@ def _run(a) -> int:
         pacing=a.pacing, stabilize=a.stabilize, motion=a.motion, zoom=a.zoom, transition=a.transition,
         transition_intensity=a.transition_intensity, color_preset=a.color_preset,
         adjust={k: float(v) for k, v in (x.split("=", 1) for x in a.adjust)},
-        protect_colors=not a.no_protect_colors, sound=_sound_args(a.sound))
+        protect_colors=not a.no_protect_colors, sound=_sound_args(a.sound),
+        ai_broll=a.ai_broll, ai_broll_tier=a.ai_broll_tier, ai_broll_seconds=a.ai_broll_seconds,
+        ai_broll_idea=a.ai_broll_idea, ai_broll_image=Path(a.ai_broll_image).expanduser() if a.ai_broll_image else None,
+        ai_broll_budget=a.ai_broll_budget)
     res = run(opts, dry_run=a.dry_run, log_to_sheet=a.log_sheet)
     print(json.dumps(res, indent=2, ensure_ascii=False, default=str))
     return 0 if res["status"] in ("success", "dry-run") else 1
@@ -132,6 +135,8 @@ def _doctor(a) -> int:
     report["paths"] = env.resolve_paths()
     report["python_ok"] = sys.version_info >= (3, 10)
     report["engine"] = a.engine
+    from . import broll
+    report["ai_broll_keys"] = {"fal": bool(broll.key_for("quality")), "replicate": bool(broll.key_for("replicate"))}
     checks = [report["python_ok"], report["ffmpeg"], report["ffprobe"], report["faster_whisper"]]
     if a.engine == "resolve":
         try:
@@ -176,6 +181,28 @@ def _brands(a) -> int:
         except FlowError as exc:
             out.append({"id": bid, "error": str(exc)})
     print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _broll(a) -> int:
+    """Preview (default) or make AI b-roll clips for one brand, without editing a reel."""
+    from . import broll
+    b = config.load_brand(a.brand)
+    image = Path(a.image).expanduser() if a.image else None
+    if image and not image.is_file():
+        print(json.dumps({"ok": False, "error": f"photo not found: {image}"}))
+        return 1
+    try:
+        res = broll.run_step(b, count=a.count, tier=a.tier, seconds=a.seconds, idea=a.idea, image_path=image,
+                             budget_php=a.budget, dry_run=not a.go, seed=a.idea or "", resolution=a.resolution,
+                             progress=lambda m: print(m, file=sys.stderr),
+                             probe=lambda p: __import__("tygflow.ingest", fromlist=["probe"]).probe(p, 1))
+    except FlowError as exc:
+        print(json.dumps({"ok": False, "error": exc.message, "hint": exc.hint}, indent=2, ensure_ascii=False))
+        return 1
+    if not a.go:
+        res["next"] = "Looks good? Run the same command with --go to make the clip(s)."
+    print(json.dumps({"ok": True, **res}, indent=2, ensure_ascii=False, default=str))
     return 0
 
 
@@ -225,6 +252,13 @@ def main(argv: list[str] | None = None) -> int:
                         "ambience_volume=35 whoosh=1 impact=1 asmr=1 voiceover=/path/vo.m4a ducking=1")
     r.add_argument("--slot", choices=["product", "lifestyle", "promo", "community"],
                    help="post slot for the caption (default: the brand's own)")
+    r.add_argument("--ai-broll", type=int, default=0, metavar="N",
+                   help="make N AI b-roll clips (Wan 2.2) and cut them in (0-4, needs FAL_KEY)")
+    r.add_argument("--ai-broll-tier", default="quality", choices=["quality", "fast", "replicate"])
+    r.add_argument("--ai-broll-seconds", type=int, default=5, choices=[5, 6, 7, 8])
+    r.add_argument("--ai-broll-idea", help="your words for the AI shots (Claude writes the prompts)")
+    r.add_argument("--ai-broll-image", help="your product photo: animate the real product (image-to-video)")
+    r.add_argument("--ai-broll-budget", type=float, default=150.0, help="max pesos for AI b-roll per reel")
     r.add_argument("--out", help="runs folder (default tyg-flow/runs)")
     r.add_argument("--dry-run", action="store_true", help="build plan.json only, never touch Resolve")
     r.add_argument("--log-sheet", action="store_true", default=None,
@@ -277,6 +311,17 @@ def main(argv: list[str] | None = None) -> int:
     c.set_defaults(fn=_check_post)
     b = sub.add_parser("brands", help="show brand config status")
     b.set_defaults(fn=_brands)
+    ab = sub.add_parser("broll", help="preview or make AI b-roll clips (Wan 2.2) for a brand")
+    ab.add_argument("--brand", required=True, choices=config.BRAND_IDS)
+    ab.add_argument("--count", type=int, default=1, choices=[1, 2, 3, 4])
+    ab.add_argument("--idea", help="your words for the shots")
+    ab.add_argument("--image", help="product photo for image-to-video")
+    ab.add_argument("--tier", default="quality", choices=["quality", "fast", "replicate"])
+    ab.add_argument("--seconds", type=int, default=5, choices=[5, 6, 7, 8])
+    ab.add_argument("--resolution", default="720p", choices=["480p", "580p", "720p"])
+    ab.add_argument("--budget", type=float, default=150.0, help="max pesos")
+    ab.add_argument("--go", action="store_true", help="really make the clips (costs money); default is a preview")
+    ab.set_defaults(fn=_broll)
     u = sub.add_parser("ui", help="open the dashboard in your browser")
     u.add_argument("--port", type=int, default=8765)
     u.add_argument("--no-browser", action="store_true")

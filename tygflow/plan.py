@@ -37,6 +37,14 @@ class Analyzers:
             self.intro_seconds = intro_seconds
 
 
+def interleave(real: list, extra: list) -> list:
+    """Spread extra (AI) clips evenly between the real ones; real footage always opens the reel."""
+    out, n, m = list(real), len(real), len(extra)
+    for j, c in enumerate(extra):
+        out.insert(max(1, round((j + 1) * n / (m + 1))) + j, c)
+    return out
+
+
 def new_run_id(brand_id: str, runs_root: Path, today: dt.date | None = None) -> str:
     d = (today or dt.date.today()).strftime("%Y%m%d")
     base = runs_root / brand_id
@@ -65,6 +73,11 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
     say("Reading clips")
     with step("ingest"):
         clips = an.probe(opts.clips_dir)
+        if opts.extra_clips:                 # AI b-roll (Wan 2.2): silent mood shots between the real ones
+            ai = [ingest.probe(Path(p), i) for i, p in enumerate(opts.extra_clips, 1)]
+            for c in ai:
+                c.id = "ai" + c.id[1:]
+            clips = interleave(clips, ai)
     clip_dicts = [c.to_dict() for c in clips]
     durations = {c.id: c.duration for c in clips}
 
@@ -256,7 +269,8 @@ def build(opts: RunOptions, brand: Brand, rules: PlatformRules, *, analyzers: An
                     "letterbox": opts.letterbox, "pacing": opts.pacing, "stabilize": opts.stabilize,
                     "motion": opts.motion, "zoom": opts.zoom, "transition": opts.transition,
                     "transition_intensity": opts.transition_intensity, "color_preset": opts.color_preset,
-                    "adjust": dict(opts.adjust), "protect_colors": opts.protect_colors},
+                    "adjust": dict(opts.adjust), "protect_colors": opts.protect_colors,
+                    "ai_broll": len(opts.extra_clips)},
         "frame": {"width": width, "height": height, "fps": fps},
         "out_dir": str(out_dir),
         "clips": clip_dicts,

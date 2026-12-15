@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .. import batch as batch_mod, config, director, extras, ingest, looks, media, postcopy, publish, sound
+from .. import batch as batch_mod, broll, config, director, extras, ingest, looks, media, postcopy, publish, sound
 from ..errors import FlowError
 
 HERE = Path(__file__).resolve().parent
@@ -135,6 +135,51 @@ def choose_folder() -> str | None:
     return proc.stdout.strip() or None
 
 
+def choose_image() -> str | None:
+    if platform.system() != "Darwin":
+        return None
+    proc = subprocess.run(["osascript", "-e", 'POSIX path of (choose file with prompt "Pick your product photo" '
+                           'of type {"public.image"})'], capture_output=True, text=True, timeout=600)
+    return proc.stdout.strip() or None
+
+
+def broll_state() -> dict[str, Any]:
+    return {"tiers": {k: {"label": t["label"], "php": {n: broll.estimate(k, 1, n)["php_each"] for n in range(5, 9)},
+                          "provider": t["provider"]} for k, t in broll.TIERS.items()},
+            "keys": {"fal": bool(broll.key_for("quality")), "replicate": bool(broll.key_for("replicate"))},
+            "max": broll.MAX_CLIPS, "usd_php": broll.USD_PHP}
+
+
+def broll_options(body: dict[str, Any]) -> dict[str, Any]:
+    """AI b-roll is per single edit only (a batch never spends on AI clips)."""
+    n = int(body.get("ai_broll") or 0)
+    if not n:
+        return {}
+    img = str(body.get("ai_broll_image") or "").strip()
+    return {"ai_broll": n, "ai_broll_tier": str(body.get("ai_broll_tier") or "quality"),
+            "ai_broll_seconds": int(body.get("ai_broll_seconds") or 5),
+            "ai_broll_idea": str(body.get("ai_broll_idea") or "").strip() or None,
+            "ai_broll_image": Path(img).expanduser() if img else None,
+            "ai_broll_budget": float(body.get("ai_broll_budget") or broll.DEFAULT_BUDGET_PHP),
+            "ai_broll_shots": [{"title": str(x.get("title", "")), "prompt": str(x.get("prompt", ""))}
+                               for x in (body.get("ai_broll_shots") or []) if isinstance(x, dict)][:n] or None}
+
+
+def broll_preview(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Shot prompts + price for the AI b-roll. Spends nothing."""
+    try:
+        b = config.load_brand(str(body.get("brand", "")))
+        o = broll_options({**body, "ai_broll": body.get("ai_broll") or 1})
+        tier = broll.effective_tier(o["ai_broll_tier"], bool(o["ai_broll_image"]))
+        p = broll.write_prompts(b, o["ai_broll"], o["ai_broll_idea"], image=bool(o["ai_broll_image"]),
+                                seed=o["ai_broll_idea"] or "")
+        return 200, {**p, "estimate": broll.estimate(tier, len(p["shots"]), o["ai_broll_seconds"])}
+    except (ValueError, TypeError) as exc:
+        return 400, {"error": f"bad options: {exc}"}
+    except FlowError as exc:
+        return 400, {"error": exc.message, "hint": exc.hint}
+
+
 def choose_audio() -> str | None:
     if platform.system() != "Darwin":
         return None
@@ -187,7 +232,7 @@ def start_job(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             return 409, {"error": "An edit is already running. Wait for it to finish."}
         try:
             opts = config.RunOptions(brand=str(body["brand"]), clips_dir=Path(str(body["clips"])).expanduser(),
-                                     after_render="export",
+                                     after_render="export", **broll_options(body),
                                      **{k: v for k, v in base_options(body).items() if k != "brand_defaults"})
         except (KeyError, ValueError, TypeError) as exc:
             return 400, {"error": f"bad options: {exc}"}
@@ -341,6 +386,7 @@ def _summarise(res: dict[str, Any]) -> dict[str, Any]:
     out["render_log"] = res.get("render_log")
     out["sound"] = res.get("sound")
     out["timeline_files"] = res.get("timeline_files")
+    out["ai_broll"] = res.get("ai_broll")
     return out
 
 
@@ -406,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
                              "presets": {k: looks.LOOKS[k]["label"] for k in looks.PRESETS},
                              "adjustments": list(looks.ADJUSTMENTS), "ambiences": list(sound.AMBIENCES),
                              "director": "claude" if director.credential_available() else "offline", "version": build_version(),
-                             "watch": watch_state(), "queue": post_queue()})
+                             "watch": watch_state(), "queue": post_queue(), "broll": broll_state()})
         elif u.path.startswith("/api/job/"):
             job = _JOBS.get(u.path.rsplit("/", 1)[-1])
             self._json(200 if job else 404, job or {"error": "no such job"})
@@ -437,6 +483,12 @@ class Handler(BaseHTTPRequestHandler):
             path = choose_folder()
             self._json(200 if path else 501, {"path": path} if path else
                        {"error": "Folder picker only works on a Mac; type the path instead."})
+        elif u.path == "/api/broll-preview":
+            self._json(*broll_preview(body))
+        elif u.path == "/api/choose-image":
+            path = choose_image()
+            self._json(200 if path else 501, {"path": path} if path else
+                       {"error": "File picker only works on a Mac; type the path instead."})
         elif u.path == "/api/choose-audio":
             path = choose_audio()
             self._json(200 if path else 501, {"path": path} if path else

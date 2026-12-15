@@ -1,0 +1,14 @@
+# Must Have Corner AI B-roll (Wan 2.2). Fresh food and delivery mood.
+# For the real products, use "From my photo" (image-to-video) with your own photo.
+mood: fresh and practical, bright clean daylight, homey, abundant fresh produce
+camera: clear steady shots, gentle push-ins, top-down kitchen angles
+avoid: logos, readable text, price tags, brand packaging, faces in close-up
+shots:
+  - title: Rice pour
+    prompt: Close-up of white rice grains pouring into a ceramic bowl in a bright clean kitchen, natural daylight, slow motion, fresh and homey
+  - title: Fresh veggies
+    prompt: Top-down slow push-in on fresh colourful vegetables being placed on a wooden kitchen counter, bright natural daylight, water droplets, fresh and clean
+  - title: Family table
+    prompt: A warm family dinner table with steaming rice and home-cooked dishes, hands passing a bowl, bright warm light, homey, shallow depth of field
+  - title: Delivery doorstep
+    prompt: A plain brown delivery box being set down at a sunny front door of a Filipino home, potted plants nearby, bright daylight, smooth slow motion

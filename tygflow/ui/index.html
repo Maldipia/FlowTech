@@ -153,6 +153,24 @@ pre.post{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5
   </section>
 
   <section class="box">
+    <div class="head"><h2>AI B-roll</h2><span class="sub" id="abKey"></span></div>
+    <p class="note" style="margin-top:0">Wan 2.2 makes 5–8 second mood shots for this brand (Claude writes the shot ideas) and Flow cuts them between your clips. Never the product itself: for your real pair, piece or dish, add your own photo and it gets animated.</p>
+    <div><span class="sub">How many shots</span><div class="row" id="abCount" style="margin-top:8px"></div></div>
+    <div id="abMore">
+      <div style="margin-top:12px"><span class="sub">Quality</span><div class="row" id="abTier" style="margin-top:8px"></div></div>
+      <div style="margin-top:12px"><span class="sub">Seconds per shot</span><div class="row" id="abSecs" style="margin-top:8px"></div></div>
+      <div class="folder" style="flex:none;margin-top:12px"><label for="abIdea" class="sub">Your idea</label>
+        <input id="abIdea" type="text" spellcheck="true" autocomplete="off" placeholder="Optional, e.g. rainy afternoon, coffee and pastries"></div>
+      <div class="folder" style="flex:none;margin-top:8px"><label for="abImage" class="sub">Product photo</label>
+        <input id="abImage" type="text" spellcheck="false" autocomplete="off" placeholder="Optional: animate your real product photo (.jpg, .png)">
+        <button class="ghost" id="abPick" type="button">Choose…</button></div>
+      <div class="row" style="margin-top:10px"><button class="ghost" id="abPreview" type="button">Preview the shots (free)</button>
+        <span class="note" id="abCost" style="align-self:center"></span></div>
+      <div id="abOut"></div>
+    </div>
+  </section>
+
+  <section class="box">
     <div class="head"><h2>8 · Advanced</h2><span class="sub">Tap to turn on or off</span></div>
     <div class="grid2t" id="advanced"></div>
     <div class="grid2">
@@ -218,7 +236,7 @@ const S = { brand: 'sb', style: 'hook_first', grade: 'natural', format: '9:16', 
   end_card: true, auto_hook: true, cut_silence: true, clips: '', engine: 'ffmpeg', music: false, intro: false,
   slot: null, queue_post: false, letterbox: false, pacing: 'style', stabilize: false, brand_defaults: true,
   motion: 'style', zoom: 'style', transition: 'style', transition_intensity: 'style', color_preset: null, adjust: {}, protect_colors: true,
-  sound: {} };
+  sound: {}, ai_broll: 0, ai_broll_tier: 'quality', ai_broll_seconds: 5, ai_broll_idea: '', ai_broll_image: '', ai_broll_shots: null };
 let DATA = null, JOB = null, POLL = null, PREV_STYLE = null;
 const MOVING = ['cinematic', 'dynamic', 'aesthetic'];   // styles cut to the music's beat
 const STYLE_NOTES = {
@@ -274,6 +292,7 @@ function applyBrand(x) {
   S.motion = x.default_motion || 'style'; S.transition = x.default_transition || 'style';
   S.transition_intensity = x.default_transition_intensity || 'style'; S.color_preset = null; S.adjust = {};
   S.sound = Object.assign({}, x.default_sound || {});
+  S.ai_broll_shots = null; if ($('abOut')) $('abOut').replaceChildren();
   if (DATA && $('sliders')) { buildSliders(); buildVolumes(); }
   S.music = MOVING.includes(x.default_style) && !!x.music; PREV_STYLE = S.style;
   if (S.grade === 'brand' && !x.has_lut) S.grade = 'natural';
@@ -388,6 +407,7 @@ function render() {
     id ? { garden: 'Garden birds', cafe: 'Café', rain: 'Rain', wind: 'Wind' }[id] : 'None')));
   $('soundNote').textContent = (S.music ? '' : 'Music is off (turn on Licensed music above). ') +
     'Brand sound presets load when you pick a brand; anything you change wins.';
+  renderBroll(b);
   if ($('goLabel')) $('goLabel').textContent = DIRECTED ? 'Approve & edit the video' : 'Edit the video';
   $('batchMode').replaceChildren(
     el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.brand_defaults), on: () => { S.brand_defaults = true; render(); } }, "Each brand's own style"),
@@ -435,6 +455,7 @@ function render() {
     if (S.end_card) st.push('Add the end card');
     if (S.music) st.push('Mix in licensed music under the voice' + (S.style === 'cinematic' ? ', with cuts on the beat' : ''));
     if (S.intro) st.push('Add the brand intro');
+    if (S.ai_broll) st.push('Make ' + S.ai_broll + ' AI b-roll shot' + (S.ai_broll > 1 ? 's' : '') + ' with Wan 2.2 (about ₱' + Math.round(abEach() * S.ai_broll) + ') and cut them between your clips');
     st.push('Write the ' + (S.slot || 'post') + ' caption + hashtags in the brand voice');
     if (S.queue_post) st.push('Queue it for the next ' + S.slot + ' slot');
     st.push(S.engine === 'resolve' ? 'Build the timeline in Resolve and render it, check the file, log the run' : 'Render, check the file, log the run');
@@ -618,6 +639,39 @@ function showResult(r, dry) {
   $('resultBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+
+function abEach() {
+  const id = S.ai_broll_image && S.ai_broll_tier === 'fast' ? 'quality' : S.ai_broll_tier;   // a photo needs Best quality
+  return DATA.broll.tiers[id].php[S.ai_broll_seconds];
+}
+function abReset() { S.ai_broll_shots = null; $('abOut').replaceChildren(); }
+function renderBroll(b) {
+  const B = DATA.broll, keyOk = B.keys.fal || B.keys.replicate;
+  $('abKey').textContent = keyOk ? 'fal.ai key found' + (B.keys.replicate ? ' · Replicate key found' : '') : 'Needs a fal.ai key (FAL_KEY in Keychain) to make shots';
+  $('abCount').replaceChildren(...[0, 1, 2, 3, 4].map((n) => el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.ai_broll === n),
+    on: () => { S.ai_broll = n; abReset(); render(); } }, n ? String(n) : 'Off')));
+  $('abMore').style.display = S.ai_broll ? '' : 'none';
+  $('abTier').replaceChildren(...Object.entries(B.tiers).map(([id, t]) => el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.ai_broll_tier === id),
+    disabled: (t.provider === 'replicate' && !B.keys.replicate) || null, title: t.provider === 'replicate' && !B.keys.replicate ? 'Add REPLICATE_API_TOKEN to use Replicate' : null,
+    on: () => { S.ai_broll_tier = id; render(); } }, t.label)));
+  $('abSecs').replaceChildren(...[5, 6, 7, 8].map((n) => el('button', { type: 'button', class: 'opt', 'aria-pressed': String(S.ai_broll_seconds === n),
+    on: () => { S.ai_broll_seconds = n; render(); } }, n + 's')));
+  $('abCost').textContent = S.ai_broll ? 'About ₱' + Math.round(abEach() * S.ai_broll) + ' for ' + S.ai_broll + ' shot' + (S.ai_broll > 1 ? 's' : '') +
+    (S.ai_broll_image && S.ai_broll_tier === 'fast' ? ' (a photo always uses Best quality)' : '') + '. Charged only when you edit; shots you made before are reused free.' : '';
+}
+async function previewBroll() {
+  $('abPreview').disabled = true; $('abOut').replaceChildren(el('p', { class: 'note', text: 'Writing the shots…' }));
+  const { code, data } = await api('/api/broll-preview', { brand: S.brand, ai_broll: S.ai_broll, ai_broll_tier: S.ai_broll_tier,
+    ai_broll_seconds: S.ai_broll_seconds, ai_broll_idea: S.ai_broll_idea, ai_broll_image: S.ai_broll_image });
+  $('abPreview').disabled = false;
+  if (code !== 200) { $('abOut').replaceChildren(el('div', { class: 'err', text: (data.error || 'Could not write the shots.') + (data.hint ? ' Fix: ' + data.hint : '') })); return; }
+  S.ai_broll_shots = data.shots;
+  $('abOut').replaceChildren(
+    el('p', { class: 'note', text: (data.source === 'claude' ? 'Written by Claude' : "From the brand's shot library") + ' · about ₱' + Math.round(data.estimate.php_total) + ' · these exact shots are made when you edit.' }),
+    ...(data.note ? [el('div', { class: 'warn', text: '⚠ ' + data.note })] : []),
+    el('ol', { class: 'note', style: 'margin:6px 0 0 18px;padding:0' }, ...data.shots.map((x) => el('li', {}, el('strong', { text: x.title + ': ' }), x.prompt))));
+}
+
 let DIRECTED = false;
 async function planEdit() {
   const text = $('dirText').value.trim();
@@ -695,6 +749,13 @@ async function boot() {
     const { code, data: d } = await api('/api/choose-audio', {});
     if (code === 200 && d.path) { $('vo').value = d.path; S.sound.voiceover = d.path; }
   });
+  $('abIdea').addEventListener('input', () => { S.ai_broll_idea = $('abIdea').value; abReset(); });
+  $('abImage').addEventListener('input', () => { S.ai_broll_image = $('abImage').value.trim(); abReset(); render(); });
+  $('abPick').addEventListener('click', async () => {
+    const { code, data: d } = await api('/api/choose-image', {});
+    if (code === 200 && d.path) { $('abImage').value = d.path; S.ai_broll_image = d.path; abReset(); render(); }
+  });
+  $('abPreview').addEventListener('click', previewBroll);
   chips(); history(); queue(); render(); folderChanged();
 }
 boot();

@@ -1,0 +1,14 @@
+# SoleBlessing AI B-roll (Wan 2.2). Mood shots only: AI never shows the pair you sell.
+# For the real pair, use "From my photo" (image-to-video) with your own product photo.
+mood: hype streetwear drop, bold contrast, warm orange accents, night city energy
+camera: low angles, fast but smooth tracking, shallow depth of field
+avoid: brand logos, swoosh or stripes, readable text, price tags, faces in close-up
+shots:
+  - title: Drop night street
+    prompt: Low-angle tracking shot along a wet city street at night, neon orange and teal reflections on the asphalt, a pair of plain white unbranded sneakers stepping into frame, shallow depth of field, cinematic, vertical
+  - title: Box lid reveal
+    prompt: Close-up of hands slowly lifting the lid of a plain black shoebox on a concrete table, warm orange rim light, tissue paper rustling, dust in the light beam, slow push-in, cinematic
+  - title: Court bounce
+    prompt: Slow-motion shot of a basketball bouncing on an outdoor city court at golden hour, long shadows, warm orange sun flare, camera low to the ground, vertical
+  - title: Lace pull macro
+    prompt: Macro close-up of hands pulling plain white laces tight, fabric texture detail, hard side light, dark background, slow motion, shallow depth of field

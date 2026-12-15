@@ -269,6 +269,14 @@ class RunOptions:
     protect_colors: bool = True     # keep product colours true (vibrance, limited temperature)
     sound: dict[str, Any] = field(default_factory=dict)   # tygflow.sound.DEFAULTS keys: volumes, ambience,
                                     # whoosh, impact, asmr, voiceover, ducking
+    ai_broll: int = 0               # AI b-roll clips (Wan 2.2) to make and cut in, 0 = off, max 4
+    ai_broll_tier: str = "quality"  # quality (Wan A14B, fal) | fast (Wan 5B, fal) | replicate
+    ai_broll_seconds: int = 5       # 5-8 s per clip
+    ai_broll_idea: str | None = None    # Pia's words for the shots (Claude writes the prompts)
+    ai_broll_image: Path | None = None  # her product photo → image-to-video (the real product, animated)
+    ai_broll_budget: float = 150.0  # pesos per reel; the step refuses to go over it
+    ai_broll_shots: list[dict[str, Any]] | None = None  # prompts Pia approved in the preview (used as is)
+    extra_clips: list[Path] = field(default_factory=list)   # filled by the AI b-roll step
 
 
 def brand_defaults(brand: Brand) -> dict[str, Any]:
@@ -343,5 +351,15 @@ def validate_run(opts: RunOptions, brand: Brand, rules: PlatformRules) -> None:
         raise ConfigError(f"unknown slot {opts.slot!r}", hint="use product, lifestyle, promo or community")
     if opts.queue_post and not opts.write_post:
         raise ConfigError("queue_post needs write_post (the captions go with the reel)")
+    if opts.ai_broll:
+        from .broll import MAX_CLIPS, MAX_SECONDS, MIN_SECONDS, TIERS
+        if not 0 <= int(opts.ai_broll) <= MAX_CLIPS:
+            raise ConfigError(f"AI b-roll is 0 to {MAX_CLIPS} clips per reel")
+        if opts.ai_broll_tier not in TIERS:
+            raise ConfigError(f"unknown AI b-roll tier {opts.ai_broll_tier!r}", hint=f"use one of {list(TIERS)}")
+        if not MIN_SECONDS <= int(opts.ai_broll_seconds) <= MAX_SECONDS:
+            raise ConfigError(f"AI b-roll clips are {MIN_SECONDS}-{MAX_SECONDS} seconds")
+        if opts.ai_broll_image and not Path(opts.ai_broll_image).is_file():
+            raise ConfigError(f"product photo {opts.ai_broll_image} not found")
     if not opts.clips_dir.is_dir():
         raise ConfigError(f"clip folder {opts.clips_dir} does not exist")
